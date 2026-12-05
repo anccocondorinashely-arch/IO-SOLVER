@@ -292,4 +292,76 @@ def render_metodo_grafico():
         pd.DataFrame([
             {"a1": 1.0, "a2": 0.0, "Signo": "<=", "b": 4.0},
             {"a1": 0.0, "a2": 2.0, "Signo": "<=", "b": 12.0},
-            {"a1": 3.0, "a2": 2.0, "
+            {"a1": 3.0, "a2": 2.0, "Signo": "<=", "b": 18.0},
+        ]),
+        num_rows="dynamic",
+        use_container_width=True,
+        column_config={
+            "Signo": st.column_config.SelectboxColumn("Signo", options=["<=", ">=", "="], required=True),
+        },
+    )
+
+    if st.button("Evaluar región factible", type="primary"):
+        lineas = [
+            (float(r["a1"]), float(r["a2"]), str(r["Signo"]).strip(), float(r["b"]))
+            for _, r in restr_df.iterrows()
+        ]
+        candidatos = [(0.0, 0.0)]
+
+        for a1, a2, _, b in lineas:
+            if abs(a1) > 1e-9:
+                candidatos.append((b / a1, 0.0))
+            if abs(a2) > 1e-9:
+                candidatos.append((0.0, b / a2))
+
+        for i in range(len(lineas)):
+            for j in range(i + 1, len(lineas)):
+                A = np.array([[lineas[i][0], lineas[i][1]], [lineas[j][0], lineas[j][1]]], dtype=float)
+                rhs = np.array([lineas[i][3], lineas[j][3]], dtype=float)
+                if abs(np.linalg.det(A)) > 1e-9:
+                    x_val, y_val = np.linalg.solve(A, rhs)
+                    candidatos.append((float(x_val), float(y_val)))
+
+        def es_factible(x_val, y_val):
+            if x_val < -1e-6 or y_val < -1e-6:
+                return False
+            for a1, a2, signo, b in lineas:
+                lhs = a1 * x_val + a2 * y_val
+                if signo == "<=" and lhs > b + 1e-5:
+                    return False
+                if signo == ">=" and lhs < b - 1e-5:
+                    return False
+                if signo == "=" and abs(lhs - b) > 1e-5:
+                    return False
+            return True
+
+        factibles = []
+        for x_val, y_val in candidatos:
+            x_c = 0.0 if abs(x_val) < 1e-7 else x_val
+            y_c = 0.0 if abs(y_val) < 1e-7 else y_val
+            if es_factible(x_c, y_c):
+                z_val = coef_x1 * x_c + coef_x2 * y_c
+                factibles.append({"x₁": round(x_c, 3), "x₂": round(y_c, 3), "Z": round(z_val, 3)})
+
+        if factibles:
+            df_f = pd.DataFrame(factibles).drop_duplicates().sort_values(
+                by="Z", ascending=(objetivo == "Minimizar")
+            )
+            mejor = df_f.iloc[0]
+            st.success(f"Óptimo en x₁ = {mejor['x₁']}, x₂ = {mejor['x₂']} → Z = {mejor['Z']}")
+            st.dataframe(df_f, use_container_width=True, hide_index=True)
+
+            fig, ax = plt.subplots(figsize=(7, 4.5))
+            x_max = max([p["x₁"] for p in factibles] + [5.0]) * 1.25
+            x_vals = np.linspace(0, x_max, 300)
+            for a1, a2, signo, b in lineas:
+                if abs(a2) > 1e-9:
+                    y_vals = (b - a1 * x_vals) / a2
+                    ax.plot(x_vals, y_vals, label=f"{a1:g}x₁ + {a2:g}x₂ {signo} {b:g}")
+                elif abs(a1) > 1e-9:
+                    ax.axvline(b / a1, linestyle="--", label=f"{a1:g}x₁ {signo} {b:g}")
+
+            ax.scatter(df_f["x₁"], df_f["x₂"], color="#e74c3c", zorder=5, label="Vértices factibles")
+            ax.scatter([mejor["x₁"]], [mejor["x₂"]], color="#16a34a", s=120, zorder=6, label="Óptimo")
+            ax.set_xlim(0, x_max)
+            ax.set_ylim(
