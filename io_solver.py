@@ -955,10 +955,6 @@ def render_inicio():
         unsafe_allow_html=True,
     )
 
-    if st.button("Abrir Ruta Crítica (CPM) →", type="primary"):
-        st.session_state["modulo_activo"] = "Ruta crítica (CPM)"
-        st.rerun()
-
     st.markdown("### Selecciona un método")
     tarjetas = [m for m in MODULOS if m[0] != "Inicio"]
     for i in range(0, len(tarjetas), 3):
