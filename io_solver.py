@@ -25,7 +25,7 @@ MODULOS = [
         "Simplex / Gran M",
         "02",
         "PROGRAMACIÓN LINEAL",
-        "Resuelve modelos lineales y muestra los valores óptimos de decisión.",
+        "Resuelve modelos lineales con tablas de iteración y pivoteo Gauss-Jordan.",
     ),
     (
         "Transporte",
@@ -43,7 +43,7 @@ MODULOS = [
         "Flujo máximo",
         "05",
         "MODELOS DE REDES",
-        "Calcula el flujo máximo con iteraciones F1, F2... y gráfico de red.",
+        "Calcula el flujo máximo con iteraciones F1, F2... y gráficos de red.",
     ),
     (
         "Ruta más corta",
@@ -171,6 +171,13 @@ def aplicar_estilos():
     )
 
 
+def boton_volver_inicio():
+    modulo_actual = st.session_state.get("modulo_activo", "modulo")
+    if st.button("← Volver al inicio", key=f"volver_{modulo_actual}"):
+        st.session_state["modulo_activo"] = "Inicio"
+        st.rerun()
+
+
 def _to_float_seguro(valor, defecto=0.0) -> float:
     if valor is None:
         return defecto
@@ -256,6 +263,174 @@ def _parsear_cpm_texto(texto: str) -> pd.DataFrame:
         if filas
         else pd.DataFrame(columns=["Actividad", "Duracion", "Predecesoras"])
     )
+
+
+def _resolver_simplex_gran_m_tablas(
+    c_orig: np.ndarray, restricciones: list, objetivo: str
+):
+    m_val = 1e5
+    n_vars = len(c_orig)
+
+    norm_restr = []
+    for fila_x, signo, rhs in restricciones:
+        f_arr = np.array(fila_x, dtype=float)
+        b_val = float(rhs)
+        s = signo.strip()
+        if b_val < -1e-9:
+            f_arr = -f_arr
+            b_val = -b_val
+            if s == "<=":
+                s = ">="
+            elif s == ">=":
+                s = "<="
+        norm_restr.append((f_arr, s, b_val))
+
+    n_restr = len(norm_restr)
+    extra_cols = []
+    for idx, (_, signo, _) in enumerate(norm_restr):
+        if signo == "<=":
+            s_num = len([x for x in extra_cols if x[1] == "s"]) + 1
+            extra_cols.append((f"s{s_num}", "s", idx))
+        elif signo == ">=":
+            e_num = len([x for x in extra_cols if x[1] == "e"]) + 1
+            a_num = len([x for x in extra_cols if x[1] == "a"]) + 1
+            extra_cols.append((f"e{e_num}", "e", idx))
+            extra_cols.append((f"a{a_num}", "a", idx))
+        elif signo == "=":
+            a_num = len([x for x in extra_cols if x[1] == "a"]) + 1
+            extra_cols.append((f"a{a_num}", "a", idx))
+
+    total_cols = n_vars + len(extra_cols)
+    nombres_cols = [f"x{i+1}" for i in range(n_vars)] + [
+        x[0] for x in extra_cols
+    ]
+
+    T = np.zeros((n_restr + 1, total_cols + 1), dtype=float)
+    base_vars = [""] * n_restr
+
+    for r_idx, (f_arr, _, b_val) in enumerate(norm_restr):
+        T[r_idx, :n_vars] = f_arr
+        T[r_idx, -1] = b_val
+
+    for c_idx, (nombre, tipo, r_idx) in enumerate(extra_cols):
+        col_pos = n_vars + c_idx
+        if tipo == "s":
+            T[r_idx, col_pos] = 1.0
+            base_vars[r_idx] = nombre
+        elif tipo == "e":
+            T[r_idx, col_pos] = -1.0
+        elif tipo == "a":
+            T[r_idx, col_pos] = 1.0
+            base_vars[r_idx] = nombre
+
+    signo_obj = 1.0 if objetivo == "Maximizar" else -1.0
+    c_w = np.zeros(total_cols, dtype=float)
+    c_w[:n_vars] = signo_obj * c_orig
+    for c_idx, (_, tipo, _) in enumerate(extra_cols):
+        if tipo == "a":
+            c_w[n_vars + c_idx] = -m_val
+
+    z_j = np.zeros(total_cols, dtype=float)
+    rhs_z = 0.0
+    for r_idx, b_name in enumerate(base_vars):
+        if b_name:
+            col_i = nombres_cols.index(b_name)
+            z_j += c_w[col_i] * T[r_idx, :total_cols]
+            rhs_z += c_w[col_i] * T[r_idx, -1]
+
+    T[-1, :total_cols] = z_j - c_w
+    T[-1, -1] = rhs_z
+
+    def snapshot_df():
+        filas_disp = []
+        for r_idx in range(n_restr):
+            fila_dict = {"Base": base_vars[r_idx] or "-"}
+            for j, cname in enumerate(nombres_cols):
+                fila_dict[cname] = round(float(T[r_idx, j]), 3)
+            fila_dict["LD"] = round(float(T[r_idx, -1]), 3)
+            filas_disp.append(fila_dict)
+        fila_z = {"Base": "Z"}
+        for j, cname in enumerate(nombres_cols):
+            fila_z[cname] = round(float(T[-1, j]), 3)
+        fila_z["LD"] = round(float(T[-1, -1]), 3)
+        filas_disp.append(fila_z)
+        return pd.DataFrame(filas_disp)
+
+    pasos = [
+        {
+            "titulo": "Iteración 0 — Tabla inicial (Simplex / Gran M)",
+            "detalle": "Se arma la tabla inicial con variables de holgura/exceso/artificiales y se calculan los costos reducidos en Z.",
+            "tabla": snapshot_df(),
+        }
+    ]
+
+    max_iter = 40
+    it_num = 1
+    while it_num <= max_iter:
+        fila_z_vars = T[-1, :total_cols]
+        col_entra = int(np.argmin(fila_z_vars))
+        menor_val = float(fila_z_vars[col_entra])
+
+        if menor_val >= -1e-7:
+            break
+
+        razones = []
+        for r_idx in range(n_restr):
+            denom = float(T[r_idx, col_entra])
+            if denom > 1e-7:
+                razon = float(T[r_idx, -1]) / denom
+                razones.append((razon, r_idx))
+            else:
+                razones.append((float("inf"), r_idx))
+
+        min_razon, fila_sale = min(razones, key=lambda x: x[0])
+        if min_razon == float("inf"):
+            raise ValueError(
+                "El modelo es no acotado (no hay razón positiva válida en la columna pivote)."
+            )
+
+        pivote = float(T[fila_sale, col_entra])
+        var_entra = nombres_cols[col_entra]
+        var_sale = base_vars[fila_sale] or f"Fila {fila_sale + 1}"
+
+        T[fila_sale, :] = T[fila_sale, :] / pivote
+        base_vars[fila_sale] = var_entra
+
+        for r_idx in range(n_restr + 1):
+            if r_idx == fila_sale:
+                continue
+            factor = float(T[r_idx, col_entra])
+            if abs(factor) > 1e-12:
+                T[r_idx, :] = T[r_idx, :] - factor * T[fila_sale, :]
+
+        pasos.append(
+            {
+                "titulo": f"Iteración {it_num} — Entra {var_entra}, Sale {var_sale}",
+                "detalle": (
+                    f"Pivote en fila '{var_sale}', columna '{var_entra}' = {pivote:g} "
+                    f"(razón mínima = {min_razon:g}). Gauss-Jordan: se divide la fila pivote entre {pivote:g} "
+                    f"y se hacen ceros en el resto de la columna '{var_entra}'."
+                ),
+                "tabla": snapshot_df(),
+            }
+        )
+        it_num += 1
+
+    for r_idx, b_name in enumerate(base_vars):
+        if b_name.startswith("a") and float(T[r_idx, -1]) > 1e-5:
+            raise ValueError(
+                f"Solución no factible: la variable artificial '{b_name}' permanece positiva ({T[r_idx, -1]:g})."
+            )
+
+    valores_x = np.zeros(n_vars, dtype=float)
+    for i in range(n_vars):
+        nombre_x = f"x{i+1}"
+        if nombre_x in base_vars:
+            idx_b = base_vars.index(nombre_x)
+            valores_x[i] = max(0.0, float(T[idx_b, -1]))
+
+    z_final = float(np.dot(c_orig, valores_x))
+    return z_final, valores_x, pasos
 
 
 def _dijkstra_paso_a_paso(G, origen: str, destino: str, dirigido: bool):
@@ -365,6 +540,11 @@ def _flujo_maximo_iteraciones(arcos_lista, fuente: str, sumidero: str):
     flujo_total = 0.0
     paso = 1
 
+    G_layout = nx.DiGraph()
+    for u, v in cap_dir:
+        G_layout.add_edge(u, v)
+    pos_fija = nx.spring_layout(G_layout, seed=42)
+
     while True:
         visitados = {fuente}
         padre = {fuente: None}
@@ -408,13 +588,22 @@ def _flujo_maximo_iteraciones(arcos_lista, fuente: str, sumidero: str):
                 f"{v}→{u}: {antes_vu:g}+{f_k:g}={despues_vu:g}"
             )
 
+        estado_arcos = {}
+        for (u, v), cap_orig in cap_dir.items():
+            restante = res_cap.get((u, v), 0.0)
+            usado = max(0.0, cap_orig - restante)
+            estado_arcos[(u, v)] = (usado, cap_orig, restante)
+
         iteraciones.append(
             {
                 "Iteración": f"Iteración {paso} (F{paso})",
                 "Ruta": " → ".join(camino),
+                "aristas_ruta": set(aristas_ruta),
                 "Flujo (Fk)": round(f_k, 4),
                 "Acumulado": round(flujo_total, 4),
                 "Actualización": " ; ".join(cambios),
+                "estado_arcos": estado_arcos,
+                "pos": pos_fija,
             }
         )
         paso += 1
@@ -458,14 +647,10 @@ def _graficar_red_flujo(arcos_lista, df_resumen, fuente: str, sumidero: str):
         return None
 
     pos = nx.spring_layout(G, seed=42)
-    colores_nodos = []
-    for n in G.nodes():
-        if n == fuente:
-            colores_nodos.append("#16a34a")
-        elif n == sumidero:
-            colores_nodos.append("#e74c3c")
-        else:
-            colores_nodos.append("#1d4ed8")
+    colores_nodos = [
+        "#16a34a" if n == fuente else ("#e74c3c" if n == sumidero else "#1d4ed8")
+        for n in G.nodes()
+    ]
 
     colores_aristas = []
     anchos = []
@@ -500,6 +685,60 @@ def _graficar_red_flujo(arcos_lista, df_resumen, fuente: str, sumidero: str):
     )
     ax.set_title(
         "Red de Flujo Máximo (Flujo enviado / Capacidad)", fontweight="bold"
+    )
+    ax.axis("off")
+    plt.tight_layout()
+    return fig
+
+
+def _graficar_iteracion_flujo(it_data: dict, fuente: str, sumidero: str):
+    G = nx.DiGraph()
+    estado = it_data["estado_arcos"]
+    aristas_ruta = it_data["aristas_ruta"]
+    pos = it_data["pos"]
+
+    for (u, v), (usado, cap_orig, restante) in estado.items():
+        G.add_edge(u, v, usado=usado, cap=cap_orig, restante=restante)
+
+    if len(G.nodes()) == 0:
+        return None
+
+    colores_nodos = [
+        "#16a34a" if n == fuente else ("#e74c3c" if n == sumidero else "#1d4ed8")
+        for n in G.nodes()
+    ]
+    colores_aristas = [
+        "#e74c3c" if (u, v) in aristas_ruta else "#94a3b8"
+        for u, v in G.edges()
+    ]
+    anchos = [2.8 if (u, v) in aristas_ruta else 1.4 for u, v in G.edges()]
+    etiquetas = {
+        (u, v): f"{d['usado']:g}/{d['cap']:g} (r:{d['restante']:g})"
+        for u, v, d in G.edges(data=True)
+    }
+
+    fig, ax = plt.subplots(figsize=(7.2, 3.6))
+    nx.draw(
+        G,
+        pos,
+        ax=ax,
+        with_labels=True,
+        node_color=colores_nodos,
+        font_color="white",
+        font_weight="bold",
+        node_size=1050,
+        edge_color=colores_aristas,
+        width=anchos,
+        arrows=True,
+        arrowsize=15,
+    )
+    nx.draw_networkx_edge_labels(
+        G, pos, edge_labels=etiquetas, ax=ax, font_size=7.5
+    )
+    ax.set_title(
+        f"{it_data['Iteración']} — Ruta: {it_data['Ruta']}",
+        fontsize=10,
+        fontweight="bold",
     )
     ax.axis("off")
     plt.tight_layout()
@@ -749,6 +988,7 @@ def render_inicio():
 
 def render_metodo_grafico():
     st.title("Método Gráfico (2 Variables)")
+    boton_volver_inicio()
     st.write(
         "Optimiza $Z = c_1 x_1 + c_2 x_2$ con restricciones lineales del tipo $\\le$, $\\ge$ o $=$ y $x_1, x_2 \\ge 0$."
     )
@@ -1032,59 +1272,69 @@ def render_metodo_grafico():
 
 def render_simplex():
     st.title("Programación Lineal — Simplex / Gran M")
+    boton_volver_inicio()
     st.write(
-        "Ingresa los coeficientes de la función objetivo y las restricciones lineales."
+        "Resuelve modelos lineales con variables ≥ 0 y restricciones ≤, ≥ o = mediante **Simplex / Gran M** y pivoteo **Gauss-Jordan**."
     )
 
-    if "simplex_obj" not in st.session_state:
+    if "simplex_ver" not in st.session_state:
+        st.session_state["simplex_ver"] = 0
         st.session_state["simplex_obj"] = "Maximizar"
-        st.session_state["simplex_c"] = "40, 30"
+        st.session_state["simplex_c"] = "3, 5"
         st.session_state["simplex_df"] = pd.DataFrame(
             [
-                {"x1": 1.0, "x2": 2.0, "Signo": "<=", "LD": 16.0},
-                {"x1": 1.0, "x2": 1.0, "Signo": "<=", "LD": 9.0},
-                {"x1": 3.0, "x2": 2.0, "Signo": "<=", "LD": 24.0},
+                {"x1": 1.0, "x2": 0.0, "Signo": "<=", "LD": 4.0},
+                {"x1": 0.0, "x2": 2.0, "Signo": "<=", "LD": 12.0},
+                {"x1": 3.0, "x2": 2.0, "Signo": "<=", "LD": 18.0},
             ]
         )
 
-    sb1, sb2, _ = st.columns([1.3, 1.3, 2.4])
-    if sb1.button("Ejemplo Maximizar"):
+    sb1, sb2, _ = st.columns([1.4, 1.4, 2.2])
+    if sb1.button("Ejemplo Maximizar", use_container_width=True):
         st.session_state["simplex_obj"] = "Maximizar"
-        st.session_state["simplex_c"] = "40, 30"
+        st.session_state["simplex_c"] = "3, 5"
         st.session_state["simplex_df"] = pd.DataFrame(
             [
-                {"x1": 1.0, "x2": 2.0, "Signo": "<=", "LD": 16.0},
-                {"x1": 1.0, "x2": 1.0, "Signo": "<=", "LD": 9.0},
-                {"x1": 3.0, "x2": 2.0, "Signo": "<=", "LD": 24.0},
+                {"x1": 1.0, "x2": 0.0, "Signo": "<=", "LD": 4.0},
+                {"x1": 0.0, "x2": 2.0, "Signo": "<=", "LD": 12.0},
+                {"x1": 3.0, "x2": 2.0, "Signo": "<=", "LD": 18.0},
             ]
         )
+        st.session_state["simplex_ver"] += 1
         st.rerun()
 
-    if sb2.button("Ejemplo Gran M (≥ / =)"):
+    if sb2.button("Ejemplo Gran M (≥ / =)", use_container_width=True):
         st.session_state["simplex_obj"] = "Minimizar"
-        st.session_state["simplex_c"] = "12, 18"
+        st.session_state["simplex_c"] = "4, 1"
         st.session_state["simplex_df"] = pd.DataFrame(
             [
-                {"x1": 2.0, "x2": 3.0, "Signo": ">=", "LD": 12.0},
-                {"x1": 4.0, "x2": 2.0, "Signo": ">=", "LD": 16.0},
+                {"x1": 3.0, "x2": 1.0, "Signo": "=", "LD": 3.0},
+                {"x1": 4.0, "x2": 3.0, "Signo": ">=", "LD": 6.0},
+                {"x1": 1.0, "x2": 2.0, "Signo": "<=", "LD": 4.0},
             ]
         )
+        st.session_state["simplex_ver"] += 1
         st.rerun()
+
+    ver = st.session_state["simplex_ver"]
 
     objetivo = st.selectbox(
         "Tipo de optimización",
         ["Maximizar", "Minimizar"],
         index=0 if st.session_state["simplex_obj"] == "Maximizar" else 1,
+        key=f"s_obj_{ver}",
     )
     c_txt = st.text_input(
         "Coeficientes de Z (separados por coma)",
         value=st.session_state["simplex_c"],
+        key=f"s_c_{ver}",
     )
 
     restr_df = st.data_editor(
         st.session_state["simplex_df"],
         num_rows="dynamic",
         use_container_width=True,
+        key=f"s_df_{ver}",
         column_config={
             "Signo": st.column_config.SelectboxColumn(
                 "Signo", options=["<=", ">=", "="], required=True
@@ -1100,56 +1350,48 @@ def render_simplex():
             )
             if len(c) == 0:
                 raise ValueError("Ingresa al menos un coeficiente en Z.")
+
             n_vars = len(c)
             cols_vars = [f"x{i+1}" for i in range(n_vars)]
-
-            A_ub, b_ub, A_eq, b_eq = [], [], [], []
+            restr_lista = []
             for _, r in restr_df.iterrows():
-                fila = [
-                    _to_float_seguro(r.get(col), 0.0) for col in cols_vars
-                ]
+                fila = [_to_float_seguro(r.get(col), 0.0) for col in cols_vars]
                 rhs = _to_float_seguro(r.get("LD"), 0.0)
                 signo = str(r.get("Signo", "<=") or "<=").strip()
-                if signo == "<=":
-                    A_ub.append(fila)
-                    b_ub.append(rhs)
-                elif signo == ">=":
-                    A_ub.append([-v for v in fila])
-                    b_ub.append(-rhs)
-                elif signo == "=":
-                    A_eq.append(fila)
-                    b_eq.append(rhs)
+                if signo in ("<=", ">=", "="):
+                    restr_lista.append((fila, signo, rhs))
 
-            c_opt = -c if objetivo == "Maximizar" else c
-            res = linprog(
-                c_opt,
-                A_ub=A_ub if A_ub else None,
-                b_ub=b_ub if b_ub else None,
-                A_eq=A_eq if A_eq else None,
-                b_eq=b_eq if b_eq else None,
-                bounds=(0, None),
-                method="highs",
+            if not restr_lista:
+                raise ValueError("Ingresa al menos una restricción válida.")
+
+            z_final, valores_x, pasos = _resolver_simplex_gran_m_tablas(
+                c, restr_lista, objetivo
             )
 
-            if res.success:
-                z_real = float(np.dot(c, res.x))
-                st.subheader("Resultado final")
-                st.success(f"Solución óptima encontrada → Z = {z_real:g}")
-                df_sol = pd.DataFrame(
-                    {
-                        "Variable": [f"x{i+1}" for i in range(n_vars)],
-                        "Valor óptimo": [round(float(v), 4) for v in res.x],
-                    }
-                )
-                st.dataframe(df_sol, use_container_width=True, hide_index=True)
-            else:
-                st.error(f"No se pudo resolver el modelo: {res.message}")
+            st.subheader("Resultado final")
+            st.success(f"Solución óptima encontrada → Z = {z_final:g}")
+            df_sol = pd.DataFrame(
+                {
+                    "Variable": [f"x{i+1}" for i in range(n_vars)],
+                    "Valor óptimo": [round(float(v), 4) for v in valores_x],
+                }
+            )
+            st.dataframe(df_sol, use_container_width=True, hide_index=True)
+
+            with st.expander("Ver procedimiento (tablas y Gauss-Jordan)"):
+                for paso in pasos:
+                    st.markdown(f"**{paso['titulo']}**")
+                    st.write(paso["detalle"])
+                    st.dataframe(
+                        paso["tabla"], use_container_width=True, hide_index=True
+                    )
         except Exception as e:
-            st.error(f"Error en los datos: {e}")
+            st.error(f"No se pudo resolver el modelo: {e}")
 
 
 def render_transporte():
     st.title("Modelo de Transporte")
+    boton_volver_inicio()
     st.write(
         "Define la matriz de costos unitarios, la oferta de cada origen y la demanda de cada destino."
     )
@@ -1376,6 +1618,7 @@ def render_transporte():
 
 def render_asignacion():
     st.title("Problema de Asignación")
+    boton_volver_inicio()
     st.write(
         "Asigna un recurso o trabajador a cada tarea minimizando el costo o tiempo total."
     )
@@ -1489,6 +1732,7 @@ def render_asignacion():
 
 def render_flujo_maximo():
     st.title("Flujo Máximo")
+    boton_volver_inicio()
     st.write(
         "Carga rápido los arcos (`Origen`, `Destino`, `Capacidad`) y revisa el resultado final, el gráfico y las iteraciones."
     )
@@ -1609,7 +1853,7 @@ def render_flujo_maximo():
                 mime="text/csv",
             )
 
-            with st.expander("Ver procedimiento (iteraciones F1, F2...)"):
+            with st.expander("Ver procedimiento (iteraciones F1, F2... y gráficos)"):
                 if iteraciones:
                     for it in iteraciones:
                         st.markdown(
@@ -1618,8 +1862,21 @@ def render_flujo_maximo():
                             f"**Acumulado:** `{it['Acumulado']:g}`"
                         )
                         st.caption(it["Actualización"])
+                        fig_it = _graficar_iteracion_flujo(it, fuente, sumidero)
+                        if fig_it is not None:
+                            st.pyplot(fig_it)
+                    tabla_res = [
+                        {
+                            "Iteración": x["Iteración"],
+                            "Ruta": x["Ruta"],
+                            "Flujo (Fk)": x["Flujo (Fk)"],
+                            "Acumulado": x["Acumulado"],
+                            "Actualización": x["Actualización"],
+                        }
+                        for x in iteraciones
+                    ]
                     st.dataframe(
-                        pd.DataFrame(iteraciones),
+                        pd.DataFrame(tabla_res),
                         use_container_width=True,
                         hide_index=True,
                     )
@@ -1631,6 +1888,7 @@ def render_flujo_maximo():
 
 def render_ruta_mas_corta():
     st.title("Ruta Más Corta")
+    boton_volver_inicio()
     st.write(
         "Define los enlaces (`Origen`, `Destino`, `Peso`) y consulta el resultado final o el detalle de etiquetas."
     )
@@ -1780,6 +2038,7 @@ def render_ruta_mas_corta():
 
 def render_mst():
     st.title("Árbol de Expansión Mínima")
+    boton_volver_inicio()
     st.write(
         "Ingresa las conexiones (`Origen`, `Destino`, `Costo`) para obtener el árbol de expansión de menor peso total."
     )
@@ -1911,6 +2170,7 @@ def render_mst():
 
 def render_cpm():
     st.title("Ruta Crítica (CPM)")
+    boton_volver_inicio()
     st.write(
         "Ingresa actividades, duración y predecesoras para ver el resultado final y el procedimiento de tiempos."
     )
