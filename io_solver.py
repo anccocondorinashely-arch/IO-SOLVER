@@ -43,7 +43,7 @@ MODULOS = [
         "Flujo máximo",
         "05",
         "MODELOS DE REDES",
-        "Calcula el flujo máximo con iteraciones F1, F2... desde origen a destino.",
+        "Calcula el flujo máximo con iteraciones F1, F2... y gráfico de red.",
     ),
     (
         "Ruta más corta",
@@ -243,7 +243,6 @@ def _parsear_cpm_texto(texto: str) -> pd.DataFrame:
         limpia = linea.strip()
         if not limpia or limpia.startswith("#"):
             continue
-        # Formato esperado por línea: Actividad Duracion Predecesoras (ej. B 3 A o F 3 D,E)
         partes = limpia.split(None, 2)
         if len(partes) >= 2:
             act = partes[0].strip()
@@ -290,9 +289,7 @@ def _dijkstra_paso_a_paso(G, origen: str, destino: str, dirigido: bool):
                 continue
             peso = float(G[actual][vec].get("weight", 0.0))
             if peso < 0:
-                raise ValueError(
-                    "Dijkstra requiere pesos no negativos (≥ 0)."
-                )
+                raise ValueError("Dijkstra requiere pesos no negativos (≥ 0).")
             nueva_etiqueta = dist[actual] + peso
             if nueva_etiqueta < dist[vec]:
                 anterior = dist[vec]
@@ -441,6 +438,72 @@ def _flujo_maximo_iteraciones(arcos_lista, fuente: str, sumidero: str):
         )
 
     return flujo_total, iteraciones, pd.DataFrame(filas_finales)
+
+
+def _graficar_red_flujo(arcos_lista, df_resumen, fuente: str, sumidero: str):
+    G = nx.DiGraph()
+    flujo_map = {}
+    for _, row in df_resumen.iterrows():
+        flujo_map[(str(row["Origen"]), str(row["Destino"]))] = (
+            float(row["Flujo enviado"]),
+            float(row["Capacidad"]),
+        )
+
+    for u, v, cap in arcos_lista:
+        if u and v:
+            f_env, c_tot = flujo_map.get((u, v), (0.0, float(cap)))
+            G.add_edge(u, v, flujo=f_env, capacidad=c_tot)
+
+    if len(G.nodes()) == 0:
+        return None
+
+    pos = nx.spring_layout(G, seed=42)
+    colores_nodos = []
+    for n in G.nodes():
+        if n == fuente:
+            colores_nodos.append("#16a34a")
+        elif n == sumidero:
+            colores_nodos.append("#e74c3c")
+        else:
+            colores_nodos.append("#1d4ed8")
+
+    colores_aristas = []
+    anchos = []
+    etiquetas = {}
+    for u, v, data in G.edges(data=True):
+        f_env = data["flujo"]
+        c_tot = data["capacidad"]
+        saturado = abs(f_env - c_tot) < 1e-7 and c_tot > 0
+        colores_aristas.append(
+            "#e74c3c" if saturado else ("#2563eb" if f_env > 0 else "#94a3b8")
+        )
+        anchos.append(2.8 if f_env > 0 else 1.5)
+        etiquetas[(u, v)] = f"{f_env:g}/{c_tot:g}"
+
+    fig, ax = plt.subplots(figsize=(8.5, 4.4))
+    nx.draw(
+        G,
+        pos,
+        ax=ax,
+        with_labels=True,
+        node_color=colores_nodos,
+        font_color="white",
+        font_weight="bold",
+        node_size=1250,
+        edge_color=colores_aristas,
+        width=anchos,
+        arrows=True,
+        arrowsize=18,
+    )
+    nx.draw_networkx_edge_labels(
+        G, pos, edge_labels=etiquetas, ax=ax, font_size=8.5
+    )
+    ax.set_title(
+        "Red de Flujo Máximo (Flujo enviado / Capacidad)", fontweight="bold"
+    )
+    ax.axis("off")
+    plt.tight_layout()
+    return fig
 
 
 def calcular_cpm(actividades_df: pd.DataFrame):
@@ -702,8 +765,8 @@ def render_metodo_grafico():
             ]
         )
 
-    eb1, eb2, _ = st.columns([1.2, 1.2, 2.6])
-    if eb1.button("Ejemplo Maximizar"):
+    eb1, eb2, eb3, _ = st.columns([1.2, 1.2, 1.3, 1.3])
+    if eb1.button("Ejemplo Wyndor (Max)"):
         st.session_state["grafico_obj"] = "Maximizar"
         st.session_state["grafico_c1"] = 3.0
         st.session_state["grafico_c2"] = 5.0
@@ -716,7 +779,21 @@ def render_metodo_grafico():
         )
         st.rerun()
 
-    if eb2.button("Ejemplo Minimizar"):
+    if eb2.button("Ejemplo Mezcla (Max)"):
+        st.session_state["grafico_obj"] = "Maximizar"
+        st.session_state["grafico_c1"] = 5.0
+        st.session_state["grafico_c2"] = 4.0
+        st.session_state["grafico_df"] = pd.DataFrame(
+            [
+                {"a1": 6.0, "a2": 4.0, "Signo": "<=", "b": 24.0},
+                {"a1": 1.0, "a2": 2.0, "Signo": "<=", "b": 6.0},
+                {"a1": -1.0, "a2": 1.0, "Signo": "<=", "b": 1.0},
+                {"a1": 0.0, "a2": 1.0, "Signo": "<=", "b": 2.0},
+            ]
+        )
+        st.rerun()
+
+    if eb3.button("Ejemplo Minimizar (≥)"):
         st.session_state["grafico_obj"] = "Minimizar"
         st.session_state["grafico_c1"] = 4.0
         st.session_state["grafico_c2"] = 6.0
@@ -785,9 +862,13 @@ def render_metodo_grafico():
         candidatos_info = []
         for a1, a2, _, b in lineas:
             if abs(a1) > 1e-9:
-                candidatos_info.append((b / a1, 0.0, f"Corte eje x₁ ({a1:g}x₁={b:g})"))
+                candidatos_info.append(
+                    (b / a1, 0.0, f"Corte eje x₁ ({a1:g}x₁={b:g})")
+                )
             if abs(a2) > 1e-9:
-                candidatos_info.append((0.0, b / a2, f"Corte eje x₂ ({a2:g}x₂={b:g})"))
+                candidatos_info.append(
+                    (0.0, b / a2, f"Corte eje x₂ ({a2:g}x₂={b:g})")
+                )
 
         candidatos_info.append((0.0, 0.0, "Origen (0, 0)"))
 
@@ -955,17 +1036,53 @@ def render_simplex():
         "Ingresa los coeficientes de la función objetivo y las restricciones lineales."
     )
 
-    objetivo = st.selectbox("Tipo de optimización", ["Maximizar", "Minimizar"])
-    c_txt = st.text_input("Coeficientes de Z (separados por coma)", value="40, 30")
-
-    restr_df = st.data_editor(
-        pd.DataFrame(
+    if "simplex_obj" not in st.session_state:
+        st.session_state["simplex_obj"] = "Maximizar"
+        st.session_state["simplex_c"] = "40, 30"
+        st.session_state["simplex_df"] = pd.DataFrame(
             [
                 {"x1": 1.0, "x2": 2.0, "Signo": "<=", "LD": 16.0},
                 {"x1": 1.0, "x2": 1.0, "Signo": "<=", "LD": 9.0},
                 {"x1": 3.0, "x2": 2.0, "Signo": "<=", "LD": 24.0},
             ]
-        ),
+        )
+
+    sb1, sb2, _ = st.columns([1.3, 1.3, 2.4])
+    if sb1.button("Ejemplo Maximizar"):
+        st.session_state["simplex_obj"] = "Maximizar"
+        st.session_state["simplex_c"] = "40, 30"
+        st.session_state["simplex_df"] = pd.DataFrame(
+            [
+                {"x1": 1.0, "x2": 2.0, "Signo": "<=", "LD": 16.0},
+                {"x1": 1.0, "x2": 1.0, "Signo": "<=", "LD": 9.0},
+                {"x1": 3.0, "x2": 2.0, "Signo": "<=", "LD": 24.0},
+            ]
+        )
+        st.rerun()
+
+    if sb2.button("Ejemplo Gran M (≥ / =)"):
+        st.session_state["simplex_obj"] = "Minimizar"
+        st.session_state["simplex_c"] = "12, 18"
+        st.session_state["simplex_df"] = pd.DataFrame(
+            [
+                {"x1": 2.0, "x2": 3.0, "Signo": ">=", "LD": 12.0},
+                {"x1": 4.0, "x2": 2.0, "Signo": ">=", "LD": 16.0},
+            ]
+        )
+        st.rerun()
+
+    objetivo = st.selectbox(
+        "Tipo de optimización",
+        ["Maximizar", "Minimizar"],
+        index=0 if st.session_state["simplex_obj"] == "Maximizar" else 1,
+    )
+    c_txt = st.text_input(
+        "Coeficientes de Z (separados por coma)",
+        value=st.session_state["simplex_c"],
+    )
+
+    restr_df = st.data_editor(
+        st.session_state["simplex_df"],
         num_rows="dynamic",
         use_container_width=True,
         column_config={
@@ -1025,15 +1142,6 @@ def render_simplex():
                     }
                 )
                 st.dataframe(df_sol, use_container_width=True, hide_index=True)
-
-                with st.expander("Ver procedimiento"):
-                    st.markdown(
-                        "**Motor utilizado:** `scipy.optimize.linprog(..., method='highs')`."
-                    )
-                    st.write(
-                        f"Restricciones de desigualdad procesadas: {len(A_ub)} | "
-                        f"Restricciones de igualdad procesadas: {len(A_eq)}."
-                    )
             else:
                 st.error(f"No se pudo resolver el modelo: {res.message}")
         except Exception as e:
@@ -1047,8 +1155,12 @@ def render_transporte():
     )
 
     c1, c2 = st.columns(2)
-    n_orig = c1.number_input("Número de orígenes", min_value=2, max_value=6, value=2)
-    n_dest = c2.number_input("Número de destinos", min_value=2, max_value=6, value=3)
+    n_orig = c1.number_input(
+        "Número de orígenes", min_value=2, max_value=6, value=2
+    )
+    n_dest = c2.number_input(
+        "Número de destinos", min_value=2, max_value=6, value=3
+    )
 
     origenes = [f"Origen {i+1}" for i in range(int(n_orig))]
     destinos = [f"Destino {j+1}" for j in range(int(n_dest))]
@@ -1056,7 +1168,9 @@ def render_transporte():
     with st.expander("Carga rápida de costos, oferta y demanda"):
         txt_costos = st.text_area(
             "Filas de costos separadas por coma (una fila por origen)",
-            value="\n".join([", ".join(["10"] * int(n_dest)) for _ in range(int(n_orig))]),
+            value="\n".join(
+                [", ".join(["10"] * int(n_dest)) for _ in range(int(n_orig))]
+            ),
             height=80,
         )
         txt_oferta = st.text_input(
@@ -1070,20 +1184,34 @@ def render_transporte():
         if st.button("Aplicar valores rápidos de transporte"):
             try:
                 filas_c = [
-                    [_to_float_seguro(x, 0.0) for x in linea.split(",") if x.strip()]
+                    [
+                        _to_float_seguro(x, 0.0)
+                        for x in linea.split(",")
+                        if x.strip()
+                    ]
                     for linea in txt_costos.splitlines()
                     if linea.strip()
                 ]
-                if len(filas_c) == int(n_orig) and all(len(f) == int(n_dest) for f in filas_c):
+                if len(filas_c) == int(n_orig) and all(
+                    len(f) == int(n_dest) for f in filas_c
+                ):
                     st.session_state["trans_costos"] = pd.DataFrame(
                         filas_c, index=origenes, columns=destinos
                     )
-                of_vals = [_to_float_seguro(x, 0.0) for x in txt_oferta.split(",") if x.strip()]
+                of_vals = [
+                    _to_float_seguro(x, 0.0)
+                    for x in txt_oferta.split(",")
+                    if x.strip()
+                ]
                 if len(of_vals) == int(n_orig):
                     st.session_state["trans_oferta"] = pd.DataFrame(
                         {"Oferta": of_vals}, index=origenes
                     )
-                de_vals = [_to_float_seguro(x, 0.0) for x in txt_demanda.split(",") if x.strip()]
+                de_vals = [
+                    _to_float_seguro(x, 0.0)
+                    for x in txt_demanda.split(",")
+                    if x.strip()
+                ]
                 if len(de_vals) == int(n_dest):
                     st.session_state["trans_demanda"] = pd.DataFrame(
                         {"Demanda": de_vals}, index=destinos
@@ -1092,33 +1220,55 @@ def render_transporte():
             except Exception as e:
                 st.warning(f"Revisa el formato de entrada rápida: {e}")
 
-    base_costos = st.session_state.get(
-        "trans_costos",
-        pd.DataFrame(
-            np.full((int(n_orig), int(n_dest)), 10.0),
-            index=origenes,
-            columns=destinos,
-        ),
-    ).reindex(index=origenes, columns=destinos).fillna(10.0)
+    base_costos = (
+        st.session_state.get(
+            "trans_costos",
+            pd.DataFrame(
+                np.full((int(n_orig), int(n_dest)), 10.0),
+                index=origenes,
+                columns=destinos,
+            ),
+        )
+        .reindex(index=origenes, columns=destinos)
+        .fillna(10.0)
+    )
 
-    base_oferta = st.session_state.get(
-        "trans_oferta",
-        pd.DataFrame({"Oferta": [100.0] * int(n_orig)}, index=origenes),
-    ).reindex(index=origenes).fillna(100.0)
+    base_oferta = (
+        st.session_state.get(
+            "trans_oferta",
+            pd.DataFrame({"Oferta": [100.0] * int(n_orig)}, index=origenes),
+        )
+        .reindex(index=origenes)
+        .fillna(100.0)
+    )
 
-    base_demanda = st.session_state.get(
-        "trans_demanda",
-        pd.DataFrame({"Demanda": [80.0] * int(n_dest)}, index=destinos),
-    ).reindex(index=destinos).fillna(80.0)
+    base_demanda = (
+        st.session_state.get(
+            "trans_demanda",
+            pd.DataFrame({"Demanda": [80.0] * int(n_dest)}, index=destinos),
+        )
+        .reindex(index=destinos)
+        .fillna(80.0)
+    )
 
     df_costos = st.data_editor(base_costos, use_container_width=True)
     col_o, col_d = st.columns(2)
     df_oferta = col_o.data_editor(base_oferta, use_container_width=True)
     df_demanda = col_d.data_editor(base_demanda, use_container_width=True)
 
-    costos_prev = df_costos.map(lambda v: _to_float_seguro(v, 0.0)).to_numpy(dtype=float)
-    oferta_prev = df_oferta["Oferta"].apply(lambda v: _to_float_seguro(v, 0.0)).to_numpy(dtype=float)
-    demanda_prev = df_demanda["Demanda"].apply(lambda v: _to_float_seguro(v, 0.0)).to_numpy(dtype=float)
+    costos_prev = df_costos.map(lambda v: _to_float_seguro(v, 0.0)).to_numpy(
+        dtype=float
+    )
+    oferta_prev = (
+        df_oferta["Oferta"]
+        .apply(lambda v: _to_float_seguro(v, 0.0))
+        .to_numpy(dtype=float)
+    )
+    demanda_prev = (
+        df_demanda["Demanda"]
+        .apply(lambda v: _to_float_seguro(v, 0.0))
+        .to_numpy(dtype=float)
+    )
 
     tot_o = float(np.sum(oferta_prev))
     tot_d = float(np.sum(demanda_prev))
@@ -1129,7 +1279,9 @@ def render_transporte():
     m2.metric("Demanda total", f"{tot_d:g}")
     m3.metric(
         "Balance",
-        "Balanceado" if abs(dif) < 1e-9 else (f"Sobra oferta (+{dif:g})" if dif > 0 else f"Falta oferta ({dif:g})"),
+        "Balanceado"
+        if abs(dif) < 1e-9
+        else (f"Sobra oferta (+{dif:g})" if dif > 0 else f"Falta oferta ({dif:g})"),
     )
 
     if st.button("Calcular asignación óptima de transporte", type="primary"):
@@ -1182,7 +1334,9 @@ def render_transporte():
                 st.subheader("Resultado final")
                 st.success(f"Costo mínimo de transporte: {costo_total:g}")
                 st.dataframe(
-                    pd.DataFrame(np.round(plan, 2), index=orig_labels, columns=dest_labels),
+                    pd.DataFrame(
+                        np.round(plan, 2), index=orig_labels, columns=dest_labels
+                    ),
                     use_container_width=True,
                 )
 
@@ -1211,7 +1365,9 @@ def render_transporte():
                     )
                     with st.expander("Ver procedimiento"):
                         st.write(nota_balance)
-                        st.dataframe(df_env, use_container_width=True, hide_index=True)
+                        st.dataframe(
+                            df_env, use_container_width=True, hide_index=True
+                        )
             else:
                 st.error(f"No se encontró solución factible: {res.message}")
         except Exception as e:
@@ -1224,38 +1380,58 @@ def render_asignacion():
         "Asigna un recurso o trabajador a cada tarea minimizando el costo o tiempo total."
     )
 
-    n = st.number_input("Tamaño de la matriz (N × N)", min_value=2, max_value=6, value=3)
+    n = st.number_input(
+        "Tamaño de la matriz (N × N)", min_value=2, max_value=6, value=3
+    )
     nombres = [f"Elemento {i+1}" for i in range(int(n))]
     tareas = [f"Tarea {j+1}" for j in range(int(n))]
 
     with st.expander("Carga rápida de matriz (una fila por línea)"):
         txt_m = st.text_area(
             "Valores separados por coma",
-            value="\n".join([", ".join(["10"] * int(n)) for _ in range(int(n))]),
+            value="\n".join(
+                [", ".join(["10"] * int(n)) for _ in range(int(n))]
+            ),
             height=90,
         )
         if st.button("Aplicar matriz rápida"):
             filas = [
-                [_to_float_seguro(x, 0.0) for x in linea.split(",") if x.strip()]
+                [
+                    _to_float_seguro(x, 0.0)
+                    for x in linea.split(",")
+                    if x.strip()
+                ]
                 for linea in txt_m.splitlines()
                 if linea.strip()
             ]
             if len(filas) == int(n) and all(len(f) == int(n) for f in filas):
-                st.session_state["asig_mat"] = pd.DataFrame(filas, index=nombres, columns=tareas)
+                st.session_state["asig_mat"] = pd.DataFrame(
+                    filas, index=nombres, columns=tareas
+                )
                 st.rerun()
             else:
-                st.warning(f"Ingresa exactamente {int(n)} filas con {int(n)} números cada una.")
+                st.warning(
+                    f"Ingresa exactamente {int(n)} filas con {int(n)} números cada una."
+                )
 
-    base_mat = st.session_state.get(
-        "asig_mat",
-        pd.DataFrame(np.full((int(n), int(n)), 10.0), index=nombres, columns=tareas),
-    ).reindex(index=nombres, columns=tareas).fillna(10.0)
+    base_mat = (
+        st.session_state.get(
+            "asig_mat",
+            pd.DataFrame(
+                np.full((int(n), int(n)), 10.0), index=nombres, columns=tareas
+            ),
+        )
+        .reindex(index=nombres, columns=tareas)
+        .fillna(10.0)
+    )
 
     df_mat = st.data_editor(base_mat, use_container_width=True)
 
     if st.button("Calcular asignación óptima", type="primary"):
         try:
-            mat = df_mat.map(lambda v: _to_float_seguro(v, 0.0)).to_numpy(dtype=float)
+            mat = df_mat.map(lambda v: _to_float_seguro(v, 0.0)).to_numpy(
+                dtype=float
+            )
             size = mat.shape[0]
             c_vec = mat.flatten()
 
@@ -1300,9 +1476,11 @@ def render_asignacion():
 
                 with st.expander("Ver procedimiento"):
                     st.write(
-                        "Se modela cada asignación como variable binaria con restricción de 1 recurso por tarea y 1 tarea por recurso (resuelto con HiGHS)."
+                        "Se modela cada asignación con restricción de 1 recurso por tarea y 1 tarea por recurso (resuelto con HiGHS)."
                     )
-                    st.dataframe(df_pares, use_container_width=True, hide_index=True)
+                    st.dataframe(
+                        df_pares, use_container_width=True, hide_index=True
+                    )
             else:
                 st.error(f"No se pudo resolver la asignación: {res.message}")
         except Exception as e:
@@ -1312,7 +1490,7 @@ def render_asignacion():
 def render_flujo_maximo():
     st.title("Flujo Máximo")
     st.write(
-        "Carga rápido los arcos (`Origen`, `Destino`, `Capacidad`) y revisa el resultado final y las iteraciones."
+        "Carga rápido los arcos (`Origen`, `Destino`, `Capacidad`) y revisa el resultado final, el gráfico y las iteraciones."
     )
 
     if "flujo_df" not in st.session_state:
@@ -1376,12 +1554,16 @@ def render_flujo_maximo():
                 st.rerun()
 
         archivo_csv = st.file_uploader(
-            "O sube CSV (Origen, Destino, Capacidad)", type=["csv"], key="csv_flujo"
+            "O sube CSV (Origen, Destino, Capacidad)",
+            type=["csv"],
+            key="csv_flujo",
         )
         if archivo_csv is not None:
             df_csv = pd.read_csv(archivo_csv)
             if {"Origen", "Destino", "Capacidad"}.issubset(df_csv.columns):
-                st.session_state["flujo_df"] = df_csv[["Origen", "Destino", "Capacidad"]]
+                st.session_state["flujo_df"] = df_csv[
+                    ["Origen", "Destino", "Capacidad"]
+                ]
                 st.rerun()
 
     df_arcos = st.data_editor(
@@ -1413,6 +1595,12 @@ def render_flujo_maximo():
             col_m1.metric("Flujo máximo total", f"{valor_flujo:g}")
             col_m2.metric("Iteraciones realizadas", str(len(iteraciones)))
             st.dataframe(df_resumen, use_container_width=True, hide_index=True)
+
+            fig_flujo = _graficar_red_flujo(
+                arcos_lista, df_resumen, fuente, sumidero
+            )
+            if fig_flujo is not None:
+                st.pyplot(fig_flujo)
 
             st.download_button(
                 "Descargar resumen en CSV",
@@ -1458,6 +1646,35 @@ def render_ruta_mas_corta():
             ]
         )
 
+    rb1, rb2, _ = st.columns([1.3, 1.3, 2.4])
+    if rb1.button("Ejemplo A → D"):
+        st.session_state["ruta_df"] = pd.DataFrame(
+            [
+                {"Origen": "A", "Destino": "B", "Peso": 4.0},
+                {"Origen": "A", "Destino": "C", "Peso": 2.0},
+                {"Origen": "C", "Destino": "B", "Peso": 1.0},
+                {"Origen": "B", "Destino": "D", "Peso": 5.0},
+                {"Origen": "C", "Destino": "D", "Peso": 8.0},
+            ]
+        )
+        st.rerun()
+
+    if rb2.button("Ejemplo Red (1 → 6)"):
+        st.session_state["ruta_df"] = pd.DataFrame(
+            [
+                {"Origen": "1", "Destino": "2", "Peso": 7.0},
+                {"Origen": "1", "Destino": "3", "Peso": 9.0},
+                {"Origen": "1", "Destino": "6", "Peso": 14.0},
+                {"Origen": "2", "Destino": "3", "Peso": 10.0},
+                {"Origen": "2", "Destino": "4", "Peso": 15.0},
+                {"Origen": "3", "Destino": "4", "Peso": 11.0},
+                {"Origen": "3", "Destino": "6", "Peso": 2.0},
+                {"Origen": "4", "Destino": "5", "Peso": 6.0},
+                {"Origen": "5", "Destino": "6", "Peso": 9.0},
+            ]
+        )
+        st.rerun()
+
     dirigido = st.checkbox("Grafo dirigido", value=True)
 
     with st.expander("Carga rápida por texto o CSV"):
@@ -1473,12 +1690,16 @@ def render_ruta_mas_corta():
                 st.rerun()
 
         archivo_csv = st.file_uploader(
-            "O sube CSV (Origen, Destino, Peso)", type=["csv"], key="csv_ruta"
+            "O sube CSV (Origen, Destino, Peso)",
+            type=["csv"],
+            key="csv_ruta",
         )
         if archivo_csv is not None:
             df_csv = pd.read_csv(archivo_csv)
             if {"Origen", "Destino", "Peso"}.issubset(df_csv.columns):
-                st.session_state["ruta_df"] = df_csv[["Origen", "Destino", "Peso"]]
+                st.session_state["ruta_df"] = df_csv[
+                    ["Origen", "Destino", "Peso"]
+                ]
                 st.rerun()
 
     df_arcos = st.data_editor(
@@ -1535,12 +1756,16 @@ def render_ruta_mas_corta():
                 width=2.2,
             )
             etiquetas = nx.get_edge_attributes(G, "weight")
-            nx.draw_networkx_edge_labels(G, pos, edge_labels=etiquetas, ax=ax)
+            nx.draw_networkx_edge_labels(
+                G, pos, edge_labels=etiquetas, ax=ax
+            )
             ax.axis("off")
             plt.tight_layout()
             st.pyplot(fig)
 
-            with st.expander("Ver procedimiento (etiquetas y tiempos permanentes — Dijkstra)"):
+            with st.expander(
+                "Ver procedimiento (etiquetas y tiempos permanentes — Dijkstra)"
+            ):
                 st.write(
                     "En cada paso se fija el **tiempo permanente** del nodo con menor etiqueta provisional actual y se actualizan las etiquetas de sus vecinos."
                 )
@@ -1584,12 +1809,16 @@ def render_mst():
                 st.rerun()
 
         archivo_csv = st.file_uploader(
-            "O sube CSV (Origen, Destino, Costo)", type=["csv"], key="csv_mst"
+            "O sube CSV (Origen, Destino, Costo)",
+            type=["csv"],
+            key="csv_mst",
         )
         if archivo_csv is not None:
             df_csv = pd.read_csv(archivo_csv)
             if {"Origen", "Destino", "Costo"}.issubset(df_csv.columns):
-                st.session_state["mst_df"] = df_csv[["Origen", "Destino", "Costo"]]
+                st.session_state["mst_df"] = df_csv[
+                    ["Origen", "Destino", "Costo"]
+                ]
                 st.rerun()
 
     df_arcos = st.data_editor(
@@ -1610,8 +1839,12 @@ def render_mst():
                     G.add_edge(u, v, weight=costo)
                     aristas_todas.append((costo, u, v))
 
-            mst = nx.minimum_spanning_tree(G, weight="weight", algorithm="kruskal")
-            peso_total = sum(data["weight"] for _, _, data in mst.edges(data=True))
+            mst = nx.minimum_spanning_tree(
+                G, weight="weight", algorithm="kruskal"
+            )
+            peso_total = sum(
+                data["weight"] for _, _, data in mst.edges(data=True)
+            )
 
             st.subheader("Resultado final")
             st.success(f"Peso total del árbol de expansión mínima: {peso_total:g}")
@@ -1620,7 +1853,9 @@ def render_mst():
                 {"Origen": u, "Destino": v, "Costo": d["weight"]}
                 for u, v, d in mst.edges(data=True)
             ]
-            st.dataframe(pd.DataFrame(filas), use_container_width=True, hide_index=True)
+            st.dataframe(
+                pd.DataFrame(filas), use_container_width=True, hide_index=True
+            )
 
             pos = nx.spring_layout(G, seed=42)
             mst_set = {tuple(sorted((u, v))) for u, v in mst.edges()}
@@ -1657,7 +1892,11 @@ def render_mst():
                         "Origen": u,
                         "Destino": v,
                         "Costo": c,
-                        "Incluida en MST": "Sí" if tuple(sorted((u, v))) in mst_set else "No (forma ciclo)",
+                        "Incluida en MST": (
+                            "Sí"
+                            if tuple(sorted((u, v))) in mst_set
+                            else "No (forma ciclo)"
+                        ),
                     }
                     for c, u, v in sorted(aristas_todas, key=lambda x: x[0])
                 ]
@@ -1707,7 +1946,9 @@ def render_cpm():
         )
         if archivo_csv is not None:
             df_csv = pd.read_csv(archivo_csv)
-            if {"Actividad", "Duracion", "Predecesoras"}.issubset(df_csv.columns):
+            if {"Actividad", "Duracion", "Predecesoras"}.issubset(
+                df_csv.columns
+            ):
                 st.session_state["cpm_df"] = df_csv[
                     ["Actividad", "Duracion", "Predecesoras"]
                 ]
@@ -1718,7 +1959,9 @@ def render_cpm():
         num_rows="dynamic",
         use_container_width=True,
         column_config={
-            "Actividad": st.column_config.TextColumn("Actividad", required=True),
+            "Actividad": st.column_config.TextColumn(
+                "Actividad", required=True
+            ),
             "Duracion": st.column_config.NumberColumn(
                 "Duración", min_value=0.0, step=0.5, required=True
             ),
@@ -1745,7 +1988,9 @@ def render_cpm():
                 " → ".join(ruta_acts) if ruta_acts else "No definida",
             )
 
-            st.dataframe(resultados_df, use_container_width=True, hide_index=True)
+            st.dataframe(
+                resultados_df, use_container_width=True, hide_index=True
+            )
             st.download_button(
                 "Descargar tabla CPM en CSV",
                 data=df_a_csv_bytes(resultados_df),
@@ -1756,17 +2001,19 @@ def render_cpm():
             st.subheader("Diagrama de red")
             st.pyplot(graficar_red_cpm(nodos))
 
-            with st.expander("Ver procedimiento (orden topológico, pase adelante y atrás)"):
-                st.markdown(
-                    f"**Orden topológico:** `{' → '.join(orden_top)}`"
-                )
+            with st.expander(
+                "Ver procedimiento (orden topológico, pase adelante y atrás)"
+            ):
+                st.markdown(f"**Orden topológico:** `{' → '.join(orden_top)}`")
                 st.markdown(
                     "**Pase hacia adelante:** `ES = max(EF predecesoras)`, `EF = ES + Duración`."
                 )
                 st.markdown(
                     "**Pase hacia atrás:** `LF = min(LS sucesoras)` (o duración total al final), `LS = LF - Duración`, `Holgura = LS - ES`."
                 )
-                st.dataframe(resultados_df, use_container_width=True, hide_index=True)
+                st.dataframe(
+                    resultados_df, use_container_width=True, hide_index=True
+                )
         except Exception as e:
             st.error(f"Error al calcular CPM: {e}")
 
