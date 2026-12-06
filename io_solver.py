@@ -1182,4 +1182,649 @@ def render_transporte():
                 st.subheader("Resultado final")
                 st.success(f"Costo mínimo de transporte: {costo_total:g}")
                 st.dataframe(
-                    pd.DataFrame(np.round(plan, 2),
+                    pd.DataFrame(np.round(plan, 2), index=orig_labels, columns=dest_labels),
+                    use_container_width=True,
+                )
+
+                envios = []
+                for i in range(m):
+                    for j in range(n):
+                        cant = float(plan[i, j])
+                        if cant > 1e-4:
+                            c_unit = float(costos[i, j])
+                            envios.append(
+                                {
+                                    "Origen": orig_labels[i],
+                                    "Destino": dest_labels[j],
+                                    "Unidades": round(cant, 2),
+                                    "Costo unitario": round(c_unit, 2),
+                                    "Subtotal": round(cant * c_unit, 2),
+                                }
+                            )
+                if envios:
+                    df_env = pd.DataFrame(envios)
+                    st.download_button(
+                        "Descargar plan en CSV",
+                        data=df_a_csv_bytes(df_env),
+                        file_name="transporte_optimo.csv",
+                        mime="text/csv",
+                    )
+                    with st.expander("Ver procedimiento"):
+                        st.write(nota_balance)
+                        st.dataframe(df_env, use_container_width=True, hide_index=True)
+            else:
+                st.error(f"No se encontró solución factible: {res.message}")
+        except Exception as e:
+            st.error(f"Error al calcular transporte: {e}")
+
+
+def render_asignacion():
+    st.title("Problema de Asignación")
+    st.write(
+        "Asigna un recurso o trabajador a cada tarea minimizando el costo o tiempo total."
+    )
+
+    n = st.number_input("Tamaño de la matriz (N × N)", min_value=2, max_value=6, value=3)
+    nombres = [f"Elemento {i+1}" for i in range(int(n))]
+    tareas = [f"Tarea {j+1}" for j in range(int(n))]
+
+    with st.expander("Carga rápida de matriz (una fila por línea)"):
+        txt_m = st.text_area(
+            "Valores separados por coma",
+            value="\n".join([", ".join(["10"] * int(n)) for _ in range(int(n))]),
+            height=90,
+        )
+        if st.button("Aplicar matriz rápida"):
+            filas = [
+                [_to_float_seguro(x, 0.0) for x in linea.split(",") if x.strip()]
+                for linea in txt_m.splitlines()
+                if linea.strip()
+            ]
+            if len(filas) == int(n) and all(len(f) == int(n) for f in filas):
+                st.session_state["asig_mat"] = pd.DataFrame(filas, index=nombres, columns=tareas)
+                st.rerun()
+            else:
+                st.warning(f"Ingresa exactamente {int(n)} filas con {int(n)} números cada una.")
+
+    base_mat = st.session_state.get(
+        "asig_mat",
+        pd.DataFrame(np.full((int(n), int(n)), 10.0), index=nombres, columns=tareas),
+    ).reindex(index=nombres, columns=tareas).fillna(10.0)
+
+    df_mat = st.data_editor(base_mat, use_container_width=True)
+
+    if st.button("Calcular asignación óptima", type="primary"):
+        try:
+            mat = df_mat.map(lambda v: _to_float_seguro(v, 0.0)).to_numpy(dtype=float)
+            size = mat.shape[0]
+            c_vec = mat.flatten()
+
+            A_eq, b_eq = [], []
+            for i in range(size):
+                fila = np.zeros(size * size)
+                fila[i * size : (i + 1) * size] = 1.0
+                A_eq.append(fila)
+                b_eq.append(1.0)
+
+            for j in range(size):
+                fila = np.zeros(size * size)
+                fila[j::size] = 1.0
+                A_eq.append(fila)
+                b_eq.append(1.0)
+
+            res = linprog(
+                c_vec,
+                A_eq=A_eq,
+                b_eq=b_eq,
+                bounds=(0, 1),
+                method="highs",
+            )
+            if res.success:
+                asig = np.round(res.x.reshape((size, size))).astype(int)
+                costo_total = float(np.sum(asig * mat))
+                st.subheader("Resultado final")
+                st.success(f"Costo total mínimo de asignación: {costo_total:g}")
+                pares = []
+                for i in range(size):
+                    for j in range(size):
+                        if asig[i, j] == 1:
+                            pares.append(
+                                {
+                                    "Recurso": nombres[i],
+                                    "Tarea": tareas[j],
+                                    "Costo": mat[i, j],
+                                }
+                            )
+                df_pares = pd.DataFrame(pares)
+                st.dataframe(df_pares, use_container_width=True, hide_index=True)
+
+                with st.expander("Ver procedimiento"):
+                    st.write(
+                        "Se modela cada asignación como variable binaria con restricción de 1 recurso por tarea y 1 tarea por recurso (resuelto con HiGHS)."
+                    )
+                    st.dataframe(df_pares, use_container_width=True, hide_index=True)
+            else:
+                st.error(f"No se pudo resolver la asignación: {res.message}")
+        except Exception as e:
+            st.error(f"Error en asignación: {e}")
+
+
+def render_flujo_maximo():
+    st.title("Flujo Máximo")
+    st.write(
+        "Carga rápido los arcos (`Origen`, `Destino`, `Capacidad`) y revisa el resultado final y las iteraciones."
+    )
+
+    if "flujo_df" not in st.session_state:
+        st.session_state["flujo_df"] = pd.DataFrame(
+            [
+                {"Origen": "S", "Destino": "A", "Capacidad": 10.0},
+                {"Origen": "S", "Destino": "B", "Capacidad": 8.0},
+                {"Origen": "A", "Destino": "B", "Capacidad": 5.0},
+                {"Origen": "A", "Destino": "T", "Capacidad": 7.0},
+                {"Origen": "B", "Destino": "T", "Capacidad": 10.0},
+            ]
+        )
+
+    b1, b2, b3 = st.columns(3)
+    if b1.button("Ejemplo S → T", use_container_width=True):
+        st.session_state["flujo_df"] = pd.DataFrame(
+            [
+                {"Origen": "S", "Destino": "A", "Capacidad": 10.0},
+                {"Origen": "S", "Destino": "B", "Capacidad": 8.0},
+                {"Origen": "A", "Destino": "B", "Capacidad": 5.0},
+                {"Origen": "A", "Destino": "T", "Capacidad": 7.0},
+                {"Origen": "B", "Destino": "T", "Capacidad": 10.0},
+            ]
+        )
+        st.rerun()
+
+    if b2.button("Ejemplo Red (O → T)", use_container_width=True):
+        st.session_state["flujo_df"] = pd.DataFrame(
+            [
+                {"Origen": "O", "Destino": "A", "Capacidad": 5.0},
+                {"Origen": "O", "Destino": "B", "Capacidad": 7.0},
+                {"Origen": "O", "Destino": "C", "Capacidad": 4.0},
+                {"Origen": "A", "Destino": "B", "Capacidad": 1.0},
+                {"Origen": "A", "Destino": "D", "Capacidad": 3.0},
+                {"Origen": "B", "Destino": "D", "Capacidad": 9.0},
+                {"Origen": "B", "Destino": "E", "Capacidad": 5.0},
+                {"Origen": "C", "Destino": "E", "Capacidad": 4.0},
+                {"Origen": "D", "Destino": "T", "Capacidad": 7.0},
+                {"Origen": "E", "Destino": "D", "Capacidad": 1.0},
+                {"Origen": "E", "Destino": "T", "Capacidad": 6.0},
+            ]
+        )
+        st.rerun()
+
+    if b3.button("Vaciar tabla", use_container_width=True):
+        st.session_state["flujo_df"] = pd.DataFrame(
+            columns=["Origen", "Destino", "Capacidad"]
+        )
+        st.rerun()
+
+    with st.expander("Carga rápida por texto o CSV"):
+        texto_rapido = st.text_area(
+            "Una conexión por línea: Origen Destino Capacidad",
+            value="O A 5\nO B 7\nO C 4\nA D 3\nB E 5\nC E 4\nD T 7\nE T 6",
+            height=110,
+        )
+        if st.button("Aplicar texto a flujo"):
+            df_txt = _parsear_arcos_texto(texto_rapido, "Capacidad")
+            if not df_txt.empty:
+                st.session_state["flujo_df"] = df_txt
+                st.rerun()
+
+        archivo_csv = st.file_uploader(
+            "O sube CSV (Origen, Destino, Capacidad)", type=["csv"], key="csv_flujo"
+        )
+        if archivo_csv is not None:
+            df_csv = pd.read_csv(archivo_csv)
+            if {"Origen", "Destino", "Capacidad"}.issubset(df_csv.columns):
+                st.session_state["flujo_df"] = df_csv[["Origen", "Destino", "Capacidad"]]
+                st.rerun()
+
+    df_arcos = st.data_editor(
+        st.session_state["flujo_df"],
+        num_rows="dynamic",
+        use_container_width=True,
+    )
+
+    c1, c2 = st.columns(2)
+    fuente = c1.text_input("Nodo fuente / inicio", value="S").strip()
+    sumidero = c2.text_input("Nodo sumidero / fin", value="T").strip()
+
+    if st.button("Calcular Flujo Máximo", type="primary"):
+        try:
+            arcos_lista = []
+            for _, r in df_arcos.iterrows():
+                u = str(r.get("Origen", "") or "").strip()
+                v = str(r.get("Destino", "") or "").strip()
+                cap = _to_float_seguro(r.get("Capacidad"), 0.0)
+                if u and v:
+                    arcos_lista.append((u, v, cap))
+
+            valor_flujo, iteraciones, df_resumen = _flujo_maximo_iteraciones(
+                arcos_lista, fuente, sumidero
+            )
+
+            st.subheader("Resultado final")
+            col_m1, col_m2 = st.columns(2)
+            col_m1.metric("Flujo máximo total", f"{valor_flujo:g}")
+            col_m2.metric("Iteraciones realizadas", str(len(iteraciones)))
+            st.dataframe(df_resumen, use_container_width=True, hide_index=True)
+
+            st.download_button(
+                "Descargar resumen en CSV",
+                data=df_a_csv_bytes(df_resumen),
+                file_name="flujo_maximo.csv",
+                mime="text/csv",
+            )
+
+            with st.expander("Ver procedimiento (iteraciones F1, F2...)"):
+                if iteraciones:
+                    for it in iteraciones:
+                        st.markdown(
+                            f"**{it['Iteración']}** — Ruta: `{it['Ruta']}` | "
+                            f"**Flujo (Fk):** `{it['Flujo (Fk)']:g}` | "
+                            f"**Acumulado:** `{it['Acumulado']:g}`"
+                        )
+                        st.caption(it["Actualización"])
+                    st.dataframe(
+                        pd.DataFrame(iteraciones),
+                        use_container_width=True,
+                        hide_index=True,
+                    )
+                else:
+                    st.info("No hay ruta de avance desde el origen al destino.")
+        except Exception as e:
+            st.error(f"Error al calcular flujo máximo: {e}")
+
+
+def render_ruta_mas_corta():
+    st.title("Ruta Más Corta")
+    st.write(
+        "Define los enlaces (`Origen`, `Destino`, `Peso`) y consulta el resultado final o el detalle de etiquetas."
+    )
+
+    if "ruta_df" not in st.session_state:
+        st.session_state["ruta_df"] = pd.DataFrame(
+            [
+                {"Origen": "A", "Destino": "B", "Peso": 4.0},
+                {"Origen": "A", "Destino": "C", "Peso": 2.0},
+                {"Origen": "C", "Destino": "B", "Peso": 1.0},
+                {"Origen": "B", "Destino": "D", "Peso": 5.0},
+                {"Origen": "C", "Destino": "D", "Peso": 8.0},
+            ]
+        )
+
+    dirigido = st.checkbox("Grafo dirigido", value=True)
+
+    with st.expander("Carga rápida por texto o CSV"):
+        txt_r = st.text_area(
+            "Una conexión por línea: Origen Destino Peso",
+            value="A B 4\nA C 2\nC B 1\nB D 5\nC D 8",
+            height=95,
+        )
+        if st.button("Aplicar texto a ruta"):
+            df_txt = _parsear_arcos_texto(txt_r, "Peso")
+            if not df_txt.empty:
+                st.session_state["ruta_df"] = df_txt
+                st.rerun()
+
+        archivo_csv = st.file_uploader(
+            "O sube CSV (Origen, Destino, Peso)", type=["csv"], key="csv_ruta"
+        )
+        if archivo_csv is not None:
+            df_csv = pd.read_csv(archivo_csv)
+            if {"Origen", "Destino", "Peso"}.issubset(df_csv.columns):
+                st.session_state["ruta_df"] = df_csv[["Origen", "Destino", "Peso"]]
+                st.rerun()
+
+    df_arcos = st.data_editor(
+        st.session_state["ruta_df"],
+        num_rows="dynamic",
+        use_container_width=True,
+    )
+
+    c1, c2 = st.columns(2)
+    origen = c1.text_input("Nodo inicio", value="A").strip()
+    destino = c2.text_input("Nodo fin", value="D").strip()
+
+    if st.button("Calcular Ruta Más Corta", type="primary"):
+        try:
+            G = nx.DiGraph() if dirigido else nx.Graph()
+            for _, r in df_arcos.iterrows():
+                u = str(r.get("Origen", "") or "").strip()
+                v = str(r.get("Destino", "") or "").strip()
+                peso = _to_float_seguro(r.get("Peso"), 0.0)
+                if u and v:
+                    G.add_edge(u, v, weight=peso)
+
+            camino, costo, pasos_dijkstra = _dijkstra_paso_a_paso(
+                G, origen, destino, dirigido
+            )
+
+            st.subheader("Resultado final")
+            st.success(
+                f"Ruta más corta: {' → '.join(camino)} | Costo total: {costo:g}"
+            )
+
+            pos = nx.spring_layout(G, seed=42)
+            aristas_camino = list(zip(camino[:-1], camino[1:]))
+            colores_aristas = [
+                "#e74c3c"
+                if (
+                    (u, v) in aristas_camino
+                    or (not dirigido and (v, u) in aristas_camino)
+                )
+                else "#94a3b8"
+                for u, v in G.edges()
+            ]
+            fig, ax = plt.subplots(figsize=(8, 4.2))
+            nx.draw(
+                G,
+                pos,
+                ax=ax,
+                with_labels=True,
+                node_color="#1d4ed8",
+                font_color="white",
+                font_weight="bold",
+                node_size=1200,
+                edge_color=colores_aristas,
+                width=2.2,
+            )
+            etiquetas = nx.get_edge_attributes(G, "weight")
+            nx.draw_networkx_edge_labels(G, pos, edge_labels=etiquetas, ax=ax)
+            ax.axis("off")
+            plt.tight_layout()
+            st.pyplot(fig)
+
+            with st.expander("Ver procedimiento (etiquetas y tiempos permanentes — Dijkstra)"):
+                st.write(
+                    "En cada paso se fija el **tiempo permanente** del nodo con menor etiqueta provisional actual y se actualizan las etiquetas de sus vecinos."
+                )
+                st.dataframe(
+                    pd.DataFrame(pasos_dijkstra),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+        except Exception as e:
+            st.error(f"Error al calcular ruta más corta: {e}")
+
+
+def render_mst():
+    st.title("Árbol de Expansión Mínima")
+    st.write(
+        "Ingresa las conexiones (`Origen`, `Destino`, `Costo`) para obtener el árbol de expansión de menor peso total."
+    )
+
+    if "mst_df" not in st.session_state:
+        st.session_state["mst_df"] = pd.DataFrame(
+            [
+                {"Origen": "1", "Destino": "2", "Costo": 4.0},
+                {"Origen": "1", "Destino": "3", "Costo": 2.0},
+                {"Origen": "2", "Destino": "3", "Costo": 5.0},
+                {"Origen": "2", "Destino": "4", "Costo": 10.0},
+                {"Origen": "3", "Destino": "5", "Costo": 3.0},
+                {"Origen": "5", "Destino": "4", "Costo": 4.0},
+            ]
+        )
+
+    with st.expander("Carga rápida por texto o CSV"):
+        txt_mst = st.text_area(
+            "Una conexión por línea: Origen Destino Costo",
+            value="1 2 4\n1 3 2\n2 3 5\n2 4 10\n3 5 3\n5 4 4",
+            height=95,
+        )
+        if st.button("Aplicar texto a MST"):
+            df_txt = _parsear_arcos_texto(txt_mst, "Costo")
+            if not df_txt.empty:
+                st.session_state["mst_df"] = df_txt
+                st.rerun()
+
+        archivo_csv = st.file_uploader(
+            "O sube CSV (Origen, Destino, Costo)", type=["csv"], key="csv_mst"
+        )
+        if archivo_csv is not None:
+            df_csv = pd.read_csv(archivo_csv)
+            if {"Origen", "Destino", "Costo"}.issubset(df_csv.columns):
+                st.session_state["mst_df"] = df_csv[["Origen", "Destino", "Costo"]]
+                st.rerun()
+
+    df_arcos = st.data_editor(
+        st.session_state["mst_df"],
+        num_rows="dynamic",
+        use_container_width=True,
+    )
+
+    if st.button("Calcular Árbol de Expansión Mínima", type="primary"):
+        try:
+            G = nx.Graph()
+            aristas_todas = []
+            for _, r in df_arcos.iterrows():
+                u = str(r.get("Origen", "") or "").strip()
+                v = str(r.get("Destino", "") or "").strip()
+                costo = _to_float_seguro(r.get("Costo"), 0.0)
+                if u and v:
+                    G.add_edge(u, v, weight=costo)
+                    aristas_todas.append((costo, u, v))
+
+            mst = nx.minimum_spanning_tree(G, weight="weight", algorithm="kruskal")
+            peso_total = sum(data["weight"] for _, _, data in mst.edges(data=True))
+
+            st.subheader("Resultado final")
+            st.success(f"Peso total del árbol de expansión mínima: {peso_total:g}")
+
+            filas = [
+                {"Origen": u, "Destino": v, "Costo": d["weight"]}
+                for u, v, d in mst.edges(data=True)
+            ]
+            st.dataframe(pd.DataFrame(filas), use_container_width=True, hide_index=True)
+
+            pos = nx.spring_layout(G, seed=42)
+            mst_set = {tuple(sorted((u, v))) for u, v in mst.edges()}
+            colores = [
+                "#16a34a" if tuple(sorted((u, v))) in mst_set else "#cbd5e1"
+                for u, v in G.edges()
+            ]
+            fig, ax = plt.subplots(figsize=(8, 4.2))
+            nx.draw(
+                G,
+                pos,
+                ax=ax,
+                with_labels=True,
+                node_color="#0e223f",
+                font_color="white",
+                font_weight="bold",
+                node_size=1200,
+                edge_color=colores,
+                width=2.4,
+            )
+            nx.draw_networkx_edge_labels(
+                G, pos, edge_labels=nx.get_edge_attributes(G, "weight"), ax=ax
+            )
+            ax.axis("off")
+            plt.tight_layout()
+            st.pyplot(fig)
+
+            with st.expander("Ver procedimiento (algoritmo de Kruskal)"):
+                st.write(
+                    "Se ordenan las aristas de menor a mayor costo y se incorporan las que no forman ciclo."
+                )
+                orden_kruskal = [
+                    {
+                        "Origen": u,
+                        "Destino": v,
+                        "Costo": c,
+                        "Incluida en MST": "Sí" if tuple(sorted((u, v))) in mst_set else "No (forma ciclo)",
+                    }
+                    for c, u, v in sorted(aristas_todas, key=lambda x: x[0])
+                ]
+                st.dataframe(
+                    pd.DataFrame(orden_kruskal),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+        except Exception as e:
+            st.error(f"Error al calcular MST: {e}")
+
+
+def render_cpm():
+    st.title("Ruta Crítica (CPM)")
+    st.write(
+        "Ingresa actividades, duración y predecesoras para ver el resultado final y el procedimiento de tiempos."
+    )
+
+    if "cpm_df" not in st.session_state:
+        st.session_state["cpm_df"] = pd.DataFrame(
+            [
+                {"Actividad": "A", "Duracion": 4.0, "Predecesoras": "-"},
+                {"Actividad": "B", "Duracion": 3.0, "Predecesoras": "A"},
+                {"Actividad": "C", "Duracion": 2.0, "Predecesoras": "A"},
+                {"Actividad": "D", "Duracion": 5.0, "Predecesoras": "B"},
+                {"Actividad": "E", "Duracion": 4.0, "Predecesoras": "C"},
+                {"Actividad": "F", "Duracion": 3.0, "Predecesoras": "D, E"},
+            ]
+        )
+
+    with st.expander("Carga rápida por texto o CSV"):
+        txt_cpm = st.text_area(
+            "Una actividad por línea: Actividad Duracion Predecesoras",
+            value="A 4 -\nB 3 A\nC 2 A\nD 5 B\nE 4 C\nF 3 D,E",
+            height=115,
+        )
+        if st.button("Aplicar texto a CPM"):
+            df_txt = _parsear_cpm_texto(txt_cpm)
+            if not df_txt.empty:
+                st.session_state["cpm_df"] = df_txt
+                st.rerun()
+
+        archivo_csv = st.file_uploader(
+            "O sube CSV (Actividad, Duracion, Predecesoras)",
+            type=["csv"],
+            key="csv_cpm",
+        )
+        if archivo_csv is not None:
+            df_csv = pd.read_csv(archivo_csv)
+            if {"Actividad", "Duracion", "Predecesoras"}.issubset(df_csv.columns):
+                st.session_state["cpm_df"] = df_csv[
+                    ["Actividad", "Duracion", "Predecesoras"]
+                ]
+                st.rerun()
+
+    actividades_df = st.data_editor(
+        st.session_state["cpm_df"],
+        num_rows="dynamic",
+        use_container_width=True,
+        column_config={
+            "Actividad": st.column_config.TextColumn("Actividad", required=True),
+            "Duracion": st.column_config.NumberColumn(
+                "Duración", min_value=0.0, step=0.5, required=True
+            ),
+            "Predecesoras": st.column_config.TextColumn(
+                "Predecesoras (separadas por coma o '-')"
+            ),
+        },
+    )
+
+    if st.button("Calcular Ruta Crítica", type="primary"):
+        try:
+            resultados_df, duracion_total, nodos, orden_top = calcular_cpm(
+                actividades_df
+            )
+            ruta_acts = resultados_df.loc[
+                resultados_df["Ruta Crítica"] == "Sí", "Actividad"
+            ].tolist()
+
+            st.subheader("Resultado final")
+            col1, col2 = st.columns(2)
+            col1.metric("Duración total del proyecto", f"{duracion_total:g}")
+            col2.metric(
+                "Ruta crítica",
+                " → ".join(ruta_acts) if ruta_acts else "No definida",
+            )
+
+            st.dataframe(resultados_df, use_container_width=True, hide_index=True)
+            st.download_button(
+                "Descargar tabla CPM en CSV",
+                data=df_a_csv_bytes(resultados_df),
+                file_name="ruta_critica_cpm.csv",
+                mime="text/csv",
+            )
+
+            st.subheader("Diagrama de red")
+            st.pyplot(graficar_red_cpm(nodos))
+
+            with st.expander("Ver procedimiento (orden topológico, pase adelante y atrás)"):
+                st.markdown(
+                    f"**Orden topológico:** `{' → '.join(orden_top)}`"
+                )
+                st.markdown(
+                    "**Pase hacia adelante:** `ES = max(EF predecesoras)`, `EF = ES + Duración`."
+                )
+                st.markdown(
+                    "**Pase hacia atrás:** `LF = min(LS sucesoras)` (o duración total al final), `LS = LF - Duración`, `Holgura = LS - ES`."
+                )
+                st.dataframe(resultados_df, use_container_width=True, hide_index=True)
+        except Exception as e:
+            st.error(f"Error al calcular CPM: {e}")
+
+
+def main():
+    st.set_page_config(
+        page_title="IO SOLVER · V2 — Investigación de Operaciones",
+        layout="wide",
+    )
+    aplicar_estilos()
+
+    if "modulo_activo" not in st.session_state:
+        st.session_state["modulo_activo"] = "Inicio"
+
+    nombres_modulos = [m[0] for m in MODULOS]
+    if st.session_state["modulo_activo"] not in nombres_modulos:
+        st.session_state["modulo_activo"] = "Inicio"
+
+    idx_actual = nombres_modulos.index(st.session_state["modulo_activo"])
+
+    with st.sidebar:
+        st.markdown("### IO SOLVER")
+        st.caption("Operations Research Suite · V2")
+        seleccion = st.radio(
+            "MÉTODOS",
+            options=nombres_modulos,
+            index=idx_actual,
+            format_func=lambda n: f"  {n}",
+        )
+        if seleccion != st.session_state["modulo_activo"]:
+            st.session_state["modulo_activo"] = seleccion
+            st.rerun()
+
+    activo = st.session_state["modulo_activo"]
+
+    st.markdown(
+        f"""
+        <div class="topbar-box">
+            <div><strong>IO SOLVER</strong> &nbsp;/&nbsp; {activo}</div>
+            <div class="badge-acad">V2 · MODO ACADÉMICO</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    rutas = {
+        "Inicio": render_inicio,
+        "Método gráfico": render_metodo_grafico,
+        "Simplex / Gran M": render_simplex,
+        "Transporte": render_transporte,
+        "Asignación": render_asignacion,
+        "Flujo máximo": render_flujo_maximo,
+        "Ruta más corta": render_ruta_mas_corta,
+        "Árbol de expansión mínima": render_mst,
+        "Ruta crítica (CPM)": render_cpm,
+    }
+    rutas[activo]()
+
+
+if __name__ == "__main__":
+    main()
