@@ -17,6 +17,12 @@ MODULOS = [
         "ESPACIO DE TRABAJO",
         "Acceso directo a los módulos de optimización, redes y proyectos.",
     ),
+    (
+        "Método gráfico",
+        "01",
+        "PROGRAMACIÓN LINEAL",
+        "Optimiza con 2 variables, sombrea la región factible y evalúa vértices.",
+    ),
 
     (
         "Simplex / Gran M",
