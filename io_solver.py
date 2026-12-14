@@ -1,3 +1,8 @@
+# ==============================================================================
+# INICIO EXPOSICIÓN — PERSONA 1
+# Temas: Presentación de la app, Método gráfico, Simplex / Gran M y Transporte
+# ==============================================================================
+
 from collections import deque
 import io
 import matplotlib.pyplot as plt
@@ -433,6 +438,10 @@ def _resolver_simplex_gran_m_tablas(
     return z_final, valores_x, pasos
 
 
+# ==============================================================================
+# INICIO EXPOSICIÓN — PERSONA 2 (Parte 1: Motor de Dijkstra)
+# Temas: Asignación, Árbol de expansión mínima (Kruskal) y Ruta más corta (Dijkstra)
+# ==============================================================================
 def _dijkstra_paso_a_paso(G, origen: str, destino: str, dirigido: bool):
     if origen not in G or destino not in G:
         raise ValueError("El nodo inicio o el nodo fin no existe en el grafo.")
@@ -511,6 +520,10 @@ def _dijkstra_paso_a_paso(G, origen: str, destino: str, dirigido: bool):
     return camino, float(dist[destino]), pasos
 
 
+# ==============================================================================
+# INICIO EXPOSICIÓN — PERSONA 3 (Parte 1: Motores de Flujo máximo y CPM)
+# Temas: Flujo máximo, Ruta crítica (CPM) y cierre general
+# ==============================================================================
 def _flujo_maximo_iteraciones(arcos_lista, fuente: str, sumidero: str):
     nodos = set()
     cap_dir = {}
@@ -919,7 +932,8 @@ def graficar_red_cpm(nodos: dict):
 
     etiquetas = {
         act: (
-            f"{act}\n"
+            f"{act}
+"
             f"({int(d['duracion']) if float(d['duracion']).is_integer() else d['duracion']})"
         )
         for act, d in nodos.items()
@@ -943,6 +957,9 @@ def graficar_red_cpm(nodos: dict):
     return fig
 
 
+# ==============================================================================
+# CONTINÚA EXPOSICIÓN — PERSONA 1 (Vistas de Inicio, Gráfico, Simplex y Transporte)
+# ==============================================================================
 def render_inicio():
     st.markdown(
         """
@@ -1612,6 +1629,9 @@ def render_transporte():
             st.error(f"Error al calcular transporte: {e}")
 
 
+# ==============================================================================
+# CONTINÚA EXPOSICIÓN — PERSONA 2 (Parte 2: Vista de Asignación)
+# ==============================================================================
 def render_asignacion():
     st.title("Problema de Asignación")
     boton_volver_inicio()
@@ -1726,6 +1746,9 @@ def render_asignacion():
             st.error(f"Error en asignación: {e}")
 
 
+# ==============================================================================
+# CONTINÚA EXPOSICIÓN — PERSONA 3 (Parte 2: Vista de Flujo máximo)
+# ==============================================================================
 def render_flujo_maximo():
     st.title("Flujo Máximo")
     boton_volver_inicio()
@@ -1882,6 +1905,9 @@ def render_flujo_maximo():
             st.error(f"Error al calcular flujo máximo: {e}")
 
 
+# ==============================================================================
+# CONTINÚA EXPOSICIÓN — PERSONA 2 (Parte 3: Vistas de Ruta más corta y MST/Kruskal)
+# ==============================================================================
 def render_ruta_mas_corta():
     st.title("Ruta Más Corta")
     boton_volver_inicio()
@@ -2164,6 +2190,9 @@ def render_mst():
             st.error(f"Error al calcular MST: {e}")
 
 
+# ==============================================================================
+# CONTINÚA EXPOSICIÓN — PERSONA 3 (Parte 3: Vista de CPM, main y cierre)
+# ==============================================================================
 def render_cpm():
     st.title("Ruta Crítica (CPM)")
     boton_volver_inicio()
