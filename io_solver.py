@@ -75,7 +75,7 @@ def aplicar_estilos():
         <style>
         .stApp {
             background-color: #f4f6f9;
-            color: #162238;
+            color: #162235;
         }
         [data-testid="stSidebar"] {
             background-color: #0e223f;
