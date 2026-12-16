@@ -74,11 +74,11 @@ def aplicar_estilos():
         """
         <style>
         .stApp {
-            background-color: #f4f6f9;
-            color: #FF0000;
+            background-color: #800080;#purpura
+            color: #FF0000;#rojo
         }
         [data-testid="stSidebar"] {
-            background-color: #0e223f;
+            background-color: #FFA500;#naranja
         }
         [data-testid="stSidebar"] * {
             color: #e2e8f0;
