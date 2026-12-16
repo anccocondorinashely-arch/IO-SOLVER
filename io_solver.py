@@ -2062,12 +2062,12 @@ def render_mst():
     if "mst_df" not in st.session_state:
         st.session_state["mst_df"] = pd.DataFrame(
             [
-                {"Origen": "1", "Destino": "2", "Costo": 4.0},
-                {"Origen": "1", "Destino": "3", "Costo": 2.0},
-                {"Origen": "2", "Destino": "3", "Costo": 5.0},
-                {"Origen": "2", "Destino": "4", "Costo": 10.0},
-                {"Origen": "3", "Destino": "5", "Costo": 3.0},
-                {"Origen": "5", "Destino": "4", "Costo": 4.0},
+                {"Origen": "0", "Destino": "0", "Costo": 0.0},
+                {"Origen": "0", "Destino": "0", "Costo": 0.0},
+                {"Origen": "0", "Destino": "0", "Costo": 0.0},
+                {"Origen": "0", "Destino": "0", "Costo": 0.0},
+                {"Origen": "0", "Destino": "0", "Costo": 0.0},
+                {"Origen": "0", "Destino": "0", "Costo": 0.0},
             ]
         )
 
