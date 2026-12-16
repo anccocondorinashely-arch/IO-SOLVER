@@ -966,6 +966,7 @@ def render_inicio():
         """,
         unsafe_allow_html=True,
     )
+    
 
     st.markdown("### Selecciona un método")
     tarjetas = [m for m in MODULOS if m[0] != "Inicio"]
@@ -1015,6 +1016,18 @@ def render_metodo_grafico():
             ]
         )
         st.rerun()
+    
+    if "grafico_obj" not in st.session_state:
+        st.session_state["grafico_obj"] = "Maximizar"
+        st.session_state["grafico_c1"] = 3.0
+        st.session_state["grafico_c2"] = 5.0
+        st.session_state["grafico_df"] = pd.DataFrame(
+            [
+                {"a1": 1.0, "a2": 0.0, "Signo": "<=", "b": 4.0},
+                {"a1": 0.0, "a2": 2.0, "Signo": "<=", "b": 12.0},
+                {"a1": 3.0, "a2": 2.0, "Signo": "<=", "b": 18.0},
+            ]
+        )
 
     if eb2.button("Ejemplo Mezcla (Max)"):
         st.session_state["grafico_obj"] = "Maximizar"
