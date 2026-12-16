@@ -1006,51 +1006,51 @@ def render_metodo_grafico():
     eb1, eb2, eb3, _ = st.columns([1.2, 1.2, 1.3, 1.3])
     if eb1.button("Ejemplo Wyndor (Max)"):
         st.session_state["grafico_obj"] = "Maximizar"
-        st.session_state["grafico_c1"] = 3.0
-        st.session_state["grafico_c2"] = 5.0
+        st.session_state["grafico_c1"] = 0.0
+        st.session_state["grafico_c2"] = 0.0
         st.session_state["grafico_df"] = pd.DataFrame(
             [
-                {"a1": 1.0, "a2": 0.0, "Signo": "<=", "b": 4.0},
-                {"a1": 0.0, "a2": 2.0, "Signo": "<=", "b": 12.0},
-                {"a1": 3.0, "a2": 2.0, "Signo": "<=", "b": 18.0},
+                {"a1": 0.0, "a2": 0.0, "Signo": "<=", "b": 0.0},
+                {"a1": 0.0, "a2": 0.0, "Signo": "<=", "b": 0.0},
+                {"a1": 0.0, "a2":0.0, "Signo": "<=", "b": 0.0},
             ]
         )
         st.rerun()
     
     if "grafico_obj" not in st.session_state:
         st.session_state["grafico_obj"] = "Maximizar"
-        st.session_state["grafico_c1"] = 3.0
-        st.session_state["grafico_c2"] = 5.0
+        st.session_state["grafico_c1"] = 0.0
+        st.session_state["grafico_c2"] = 0.0
         st.session_state["grafico_df"] = pd.DataFrame(
             [
-                {"a1": 1.0, "a2": 0.0, "Signo": "<=", "b": 4.0},
-                {"a1": 0.0, "a2": 2.0, "Signo": "<=", "b": 12.0},
-                {"a1": 3.0, "a2": 2.0, "Signo": "<=", "b": 18.0},
+                {"a1": 0.0, "a2": 0.0, "Signo": "<=", "b": 0.0},
+                {"a1": 0.0, "a2": 0.0, "Signo": "<=", "b": 0.0},
+                {"a1": 0.0, "a2": 0.0, "Signo": "<=", "b": 0.0},
             ]
         )
 
     if eb2.button("Ejemplo Mezcla (Max)"):
         st.session_state["grafico_obj"] = "Maximizar"
-        st.session_state["grafico_c1"] = 5.0
-        st.session_state["grafico_c2"] = 4.0
+        st.session_state["grafico_c1"] = 0.0
+        st.session_state["grafico_c2"] = 0.0
         st.session_state["grafico_df"] = pd.DataFrame(
             [
-                {"a1": 6.0, "a2": 4.0, "Signo": "<=", "b": 24.0},
-                {"a1": 1.0, "a2": 2.0, "Signo": "<=", "b": 6.0},
-                {"a1": -1.0, "a2": 1.0, "Signo": "<=", "b": 1.0},
-                {"a1": 0.0, "a2": 1.0, "Signo": "<=", "b": 2.0},
+                {"a1": 0.0, "a2": 0.0, "Signo": "<=", "b": 0.0},
+                {"a1": 0.0, "a2": 0.0, "Signo": "<=", "b": 0.0},
+                {"a1": 0.0, "a2": 0.0, "Signo": "<=", "b": 0.0},
+                {"a1": 0.0, "a2": 0.0, "Signo": "<=", "b": 0.0},
             ]
         )
         st.rerun()
 
     if eb3.button("Ejemplo Minimizar (≥)"):
         st.session_state["grafico_obj"] = "Minimizar"
-        st.session_state["grafico_c1"] = 4.0
-        st.session_state["grafico_c2"] = 6.0
+        st.session_state["grafico_c1"] = 0.0
+        st.session_state["grafico_c2"] = 0.0
         st.session_state["grafico_df"] = pd.DataFrame(
             [
-                {"a1": 2.0, "a2": 1.0, "Signo": ">=", "b": 8.0},
-                {"a1": 1.0, "a2": 2.0, "Signo": ">=", "b": 8.0},
+                {"a1": 0.0, "a2": 1.0, "Signo": ">=", "b": 8.0},
+                {"a1": 0.0, "a2": 2.0, "Signo": ">=", "b": 8.0},
             ]
         )
         st.rerun()
