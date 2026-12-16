@@ -78,7 +78,7 @@ def aplicar_estilos():
             color: #162238;
         }
         [data-testid="stSidebar"] {
-            background-color: #40E0D0;#turquesa
+            background-color:#0e223f;
         }
         [data-testid="stSidebar"] * {
             color: #e2e8f0;
