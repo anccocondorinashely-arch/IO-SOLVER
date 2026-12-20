@@ -994,7 +994,6 @@ def render_metodo_grafico():
         txt_g = st.text_area(
             "Una restricción por línea",
             value="",
-            placeholder="1 0 <= 4\n0 2 <= 12\n3 2 <= 18",
             height=90,
         )
         if st.button("Aplicar texto a restricciones"):
@@ -1642,7 +1641,6 @@ def render_flujo_maximo():
         texto_rapido = st.text_area(
             "Una conexión por línea: Origen Destino Capacidad",
             value="",
-            placeholder="O A 5\nO B 7\nA T 3",
             height=110,
         )
         if st.button("Aplicar texto a flujo"):
@@ -1762,7 +1760,6 @@ def render_ruta_mas_corta():
         txt_r = st.text_area(
             "Una conexión por línea: Origen Destino Peso",
             value="",
-            placeholder="A B 4\nA C 2\nC B 1",
             height=95,
         )
         if st.button("Aplicar texto a ruta"):
@@ -1876,7 +1873,6 @@ def render_mst():
         txt_mst = st.text_area(
             "Una conexión por línea: Origen Destino Costo",
             value="",
-            placeholder="1 2 4\n1 3 2\n2 3 5",
             height=95,
         )
         if st.button("Aplicar texto a MST"):
@@ -2000,7 +1996,7 @@ def render_cpm():
     if "cpm_df" not in st.session_state:
         st.session_state["cpm_df"] = pd.DataFrame(
             [
-                {"Actividad": "", "Duracion": 0.0, "Predecesoras": "-"}
+                {"Actividad": "", "Duracion": 0.0, "Predecesoras": ""}
                 for _ in range(6)
             ]
         )
@@ -2009,7 +2005,6 @@ def render_cpm():
         txt_cpm = st.text_area(
             "Una actividad por línea: Actividad Duracion Predecesoras",
             value="",
-            placeholder="A 4 -\nB 3 A\nC 2 A\nD 5 B,C",
             height=115,
         )
         if st.button("Aplicar texto a CPM"):
