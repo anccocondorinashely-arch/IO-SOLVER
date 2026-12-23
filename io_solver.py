@@ -47,7 +47,7 @@ METODOS = {
 opciones = ["Inicio"] + [m for grupo in METODOS.values() for m in grupo]
 
 
-# FUNCIÓN AUXILIAR: DIBUJAR GRAFOS DE REDES (MENOS CRUCES, SIN RECORTES Y ESTILO LIMPIO)
+# FUNCIÓN AUXILIAR: DIBUJAR GRAFOS DE REDES (EN CADENA / FLUJO LIMPIO Y SIN CRUCES INNECESARIOS)
 def dibujar_grafo_red(
     nodos,
     aristas_info,
@@ -58,6 +58,8 @@ def dibujar_grafo_red(
     nodos_resaltados=None,
     color_nodo_resaltado="#dc2626",
     mostrar_etiquetas_aristas=True,
+    layout_cadena=False,
+    posiciones_personalizadas=None,
 ):
     resaltadas = resaltadas or set()
     nodos_resaltados = nodos_resaltados or set()
@@ -65,7 +67,24 @@ def dibujar_grafo_red(
     if n == 0:
         return
 
-    if n == 1:
+    if posiciones_personalizadas is not None and len(posiciones_personalizadas) == n:
+        coords = posiciones_personalizadas
+    elif layout_cadena and n > 1:
+        max_por_fila = 8
+        n_filas = int(np.ceil(n / max_por_fila))
+        coords = []
+        for idx in range(n):
+            fila = idx // max_por_fila
+            col = idx % max_por_fila
+            items_fila = min(max_por_fila, n - fila * max_por_fila)
+            if items_fila == 1:
+                x = 0.0
+            else:
+                x = -1.65 + (3.30 * col / (items_fila - 1))
+            y_base = 0.0 if n_filas == 1 else (0.75 - 1.50 * fila / (n_filas - 1))
+            y = y_base + (0.10 if col % 2 == 0 else -0.10)
+            coords.append((x, y))
+    elif n == 1:
         coords = [(0.0, 0.0)]
     elif n == 2:
         coords = [(-1.1, 0.0), (1.1, 0.0)]
@@ -90,7 +109,9 @@ def dibujar_grafo_red(
             coords.append((x, y))
 
     pos = {i: coords[i] for i in range(n)}
-    fig, ax = plt.subplots(figsize=(9.5, 5.6))
+    ancho_fig = 11.5 if layout_cadena else 9.5
+    alto_fig = 4.6 if layout_cadena else 5.6
+    fig, ax = plt.subplots(figsize=(ancho_fig, alto_fig))
 
     tiene_resaltadas = len(resaltadas) > 0
 
@@ -120,7 +141,7 @@ def dibujar_grafo_red(
             z_a = 2
 
         tiene_inversa = any(a == v and b == u for a, b, _ in aristas_info)
-        rad = 0.14 if (dirigido and tiene_inversa) else (0.03 if dirigido else 0.0)
+        rad = 0.16 if (dirigido and tiene_inversa) else (0.04 if dirigido else 0.0)
 
         if dirigido:
             ax.annotate(
@@ -132,8 +153,8 @@ def dibujar_grafo_red(
                     color=color_a,
                     lw=lw_a,
                     linestyle=estilo_linea,
-                    shrinkA=25,
-                    shrinkB=25,
+                    shrinkA=24,
+                    shrinkB=24,
                     connectionstyle=f"arc3,rad={rad}",
                 ),
                 zorder=z_a,
@@ -181,7 +202,7 @@ def dibujar_grafo_red(
         for i in range(n)
     ]
 
-    ax.scatter(xs, ys, s=850, color=colores_nodos, edgecolors=bordes_nodos, linewidths=2.0, zorder=4)
+    ax.scatter(xs, ys, s=820, color=colores_nodos, edgecolors=bordes_nodos, linewidths=2.0, zorder=4)
 
     for i, etiqueta in enumerate(nodos):
         ax.text(
@@ -197,8 +218,8 @@ def dibujar_grafo_red(
         )
 
     ax.set_title(titulo, fontsize=12, fontweight="bold", pad=12)
-    ax.set_xlim(-1.85, 1.85)
-    ax.set_ylim(-1.55, 1.55)
+    ax.set_xlim(-2.05, 2.05)
+    ax.set_ylim(-1.45, 1.45)
     ax.axis("off")
     plt.tight_layout()
     st.pyplot(fig)
@@ -1052,6 +1073,7 @@ elif seleccion == "9. Ruta crítica (CPM)":
                             nodos_resaltados=nodos_crit_idx,
                             color_nodo_resaltado="#dc2626",
                             mostrar_etiquetas_aristas=False,
+                            layout_cadena=True,
                         )
                     else:
                         st.info("Agrega predecesoras en las actividades para mostrar las flechas de precedencia en el grafo CPM.")
