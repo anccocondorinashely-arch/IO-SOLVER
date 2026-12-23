@@ -47,8 +47,8 @@ METODOS = {
 opciones = ["Inicio"] + [m for grupo in METODOS.values() for m in grupo]
 
 
-# FUNCIÓN AUXILIAR: DIBUJAR GRAFOS DE REDES (MENOS CRUCES Y SIN RECORTES)
-def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltadas=None):
+# FUNCIÓN AUXILIAR: DIBUJAR GRAFOS DE REDES (MENOS CRUCES, SIN RECORTES Y ESTILO LIMPIO)
+def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltadas=None, color_resaltado="#15803d"):
     resaltadas = resaltadas or set()
     n = len(nodos)
     if n == 0:
@@ -75,12 +75,13 @@ def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltad
                 y = 1.05 - (2.10 * pos_en_col / (items_en_col - 1))
 
             if items_en_col > 1:
-                y += 0.12 if col % 2 == 0 else -0.12
+                y += 0.14 if col % 2 == 0 else -0.14
             coords.append((x, y))
 
     pos = {i: coords[i] for i in range(n)}
+    fig, ax = plt.subplots(figsize=(9.0, 5.8))
 
-    fig, ax = plt.subplots(figsize=(8.8, 5.8))
+    tiene_resaltadas = len(resaltadas) > 0
 
     ordenadas_dibujo = sorted(
         aristas_info,
@@ -95,12 +96,20 @@ def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltad
         x1, y1 = pos[u]
         x2, y2 = pos[v]
         es_res = (u, v) in resaltadas or (not dirigido and (v, u) in resaltadas)
-        color_a = "#dc2626" if es_res else "#64748b"
-        lw_a = 2.8 if es_res else 1.5
-        z_a = 3 if es_res else 2
+
+        if es_res:
+            color_a = color_resaltado
+            lw_a = 3.0
+            estilo_linea = "-"
+            z_a = 3
+        else:
+            color_a = "#64748b" if not tiene_resaltadas else "#94a3b8"
+            lw_a = 1.5 if not tiene_resaltadas else 1.3
+            estilo_linea = "-" if not tiene_resaltadas else "--"
+            z_a = 2
 
         tiene_inversa = any(a == v and b == u for a, b, _ in aristas_info)
-        rad = 0.15 if (dirigido and tiene_inversa) else (0.05 if dirigido else 0.0)
+        rad = 0.14 if (dirigido and tiene_inversa) else (0.04 if dirigido else 0.0)
 
         if dirigido:
             ax.annotate(
@@ -111,20 +120,21 @@ def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltad
                     arrowstyle="-|>",
                     color=color_a,
                     lw=lw_a,
-                    shrinkA=22,
-                    shrinkB=22,
+                    linestyle=estilo_linea,
+                    shrinkA=24,
+                    shrinkB=24,
                     connectionstyle=f"arc3,rad={rad}",
                 ),
                 zorder=z_a,
             )
         else:
-            ax.plot([x1, x2], [y1, y2], color=color_a, lw=lw_a, zorder=z_a)
+            ax.plot([x1, x2], [y1, y2], color=color_a, lw=lw_a, linestyle=estilo_linea, zorder=z_a)
 
         dx, dy = x2 - x1, y2 - y1
         largo = np.hypot(dx, dy)
         nx_vec, ny_vec = (-dy / largo, dx / largo) if largo > 1e-6 else (0.0, 1.0)
 
-        offset = 0.14 if (idx_a % 2 == 0) else -0.14
+        offset = 0.13 if (idx_a % 2 == 0) else -0.13
         if rad > 0:
             offset = 0.16
         mx = (x1 + x2) / 2 + nx_vec * offset
@@ -136,14 +146,14 @@ def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltad
             str(lbl),
             fontsize=8.5,
             fontweight="bold" if es_res else "normal",
-            color="#991b1b" if es_res else "#0f172a",
+            color=color_a if es_res else "#0f172a",
             ha="center",
             va="center",
             bbox=dict(
                 boxstyle="round,pad=0.22",
                 fc="white",
-                ec="#dc2626" if es_res else "#cbd5e1",
-                lw=1.1 if es_res else 0.8,
+                ec=color_a if es_res else "#cbd5e1",
+                lw=1.2 if es_res else 0.8,
                 alpha=0.96,
             ),
             zorder=5,
@@ -151,7 +161,7 @@ def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltad
 
     xs = [pos[i][0] for i in range(n)]
     ys = [pos[i][1] for i in range(n)]
-    ax.scatter(xs, ys, s=650, color="#1d4ed8", edgecolors="#172554", linewidths=2.0, zorder=4)
+    ax.scatter(xs, ys, s=780, color="#1d70b8", edgecolors="#0f3d66", linewidths=2.0, zorder=4)
 
     for i, etiqueta in enumerate(nodos):
         ax.text(
@@ -159,14 +169,14 @@ def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltad
             pos[i][1],
             str(etiqueta),
             color="white",
-            fontsize=9.5,
+            fontsize=9.0,
             fontweight="bold",
             ha="center",
             va="center",
             zorder=6,
         )
 
-    ax.set_title(titulo, fontsize=11.5, fontweight="bold", pad=12)
+    ax.set_title(titulo, fontsize=12, fontweight="bold", pad=12)
     ax.set_xlim(-1.85, 1.85)
     ax.set_ylim(-1.55, 1.55)
     ax.axis("off")
@@ -830,6 +840,7 @@ elif seleccion == "7. Ruta más corta (Dijkstra)":
                 dirigido=dirigido,
                 titulo=f"Ruta más corta ({inicio_nom} → {fin_nom})",
                 resaltadas=aristas_res,
+                color_resaltado="#dc2626",
             )
 
             st.subheader("2. Procedimiento paso a paso")
@@ -914,8 +925,9 @@ elif seleccion == "8. Árbol de expansión mínima (Kruskal)":
                 nombres_nodos,
                 [(u, v, f"{w:g}") for w, u, v in aristas_ord],
                 dirigido=False,
-                titulo="Kruskal — Aristas seleccionadas en rojo",
+                titulo="Kruskal — Aristas seleccionadas en verde",
                 resaltadas=res_set,
+                color_resaltado="#15803d",
             )
 
             st.subheader("2. Evaluación ordenada de aristas")
@@ -925,7 +937,7 @@ elif seleccion == "8. Árbol de expansión mínima (Kruskal)":
 # 9. RUTA CRITICA (CPM)
 elif seleccion == "9. Ruta crítica (CPM)":
     st.header(" #9 Modelos de Redes — Ruta crítica (CPM)")
-    st.caption("Ingresa actividades, duración y predecesoras (puedes usar letras o números en nodos/actividades).")
+    st.caption("Ingresa actividades, duración y predecesoras (puedes usar letras o números).")
 
     n_act = st.number_input("Número de actividades", min_value=1, max_value=15, value=None, step=1, key="cpm_n")
     acts_data = []
@@ -978,8 +990,7 @@ elif seleccion == "9. Ruta crítica (CPM)":
                     tabla_cpm = []
                     criticas = []
                     for a in nombres:
-                        holgura = ls[a] - es[a]
-                        es_crit = abs(holgura) < 1e-7
+                        es_crit = np.isclose(es[a], ls[a]) and np.isclose(ef[a], lf[a])
                         if es_crit:
                             criticas.append(a)
                         tabla_cpm.append({
@@ -989,14 +1000,14 @@ elif seleccion == "9. Ruta crítica (CPM)":
                             "EF": ef[a],
                             "LS": ls[a],
                             "LF": lf[a],
-                            "Holgura": round(holgura, 4),
                             "Crítica": "Sí" if es_crit else "No",
                         })
 
-                    st.subheader("1. Tabla de tiempos y holguras (CPM)")
+                    st.subheader("1. Tabla de tiempos (CPM)")
                     st.dataframe(pd.DataFrame(tabla_cpm), use_container_width=True)
 
                     st.subheader("2. Red del proyecto (Ruta crítica en rojo)")
+                    nodos_cpm_lbl = [f"{a}\n({dur[a]:g})" for a in nombres]
                     idx_map = {a: i for i, a in enumerate(nombres)}
                     aristas_cpm = []
                     resaltadas_cpm = set()
@@ -1011,18 +1022,19 @@ elif seleccion == "9. Ruta crítica (CPM)":
 
                     if aristas_cpm:
                         dibujar_grafo_red(
-                            nombres,
+                            nodos_cpm_lbl,
                             aristas_cpm,
                             dirigido=True,
                             titulo=f"Red CPM (Duración total: {proyecto_fin:g})",
                             resaltadas=resaltadas_cpm,
+                            color_resaltado="#dc2626",
                         )
                     else:
                         st.info("Agrega predecesoras en las actividades para mostrar las flechas de precedencia en el grafo CPM.")
 
                     st.info(f"Duración total del proyecto: **{proyecto_fin:g}**")
                     if criticas:
-                        st.success(f"Actividades críticas: **{' → '.join(criticas)}**")
+                        st.success(f"Actividades críticas: **{', '.join(criticas)}** ({' → '.join(criticas)})")
 
 # 10. ESTRATEGIAS PURAS Y MIXTAS
 elif seleccion == "10. Estrategias puras y mixtas":
