@@ -993,7 +993,33 @@ elif seleccion == "9. Ruta crítica (CPM)":
                             "Crítica": "Sí" if es_crit else "No",
                         })
 
+                    st.subheader("1. Tabla de tiempos y holguras (CPM)")
                     st.dataframe(pd.DataFrame(tabla_cpm), use_container_width=True)
+
+                    st.subheader("2. Red del proyecto (Ruta crítica en rojo)")
+                    idx_map = {a: i for i, a in enumerate(nombres)}
+                    aristas_cpm = []
+                    resaltadas_cpm = set()
+                    criticas_set = set(criticas)
+
+                    for a in nombres:
+                        for p in preds[a]:
+                            ui, vi = idx_map[p], idx_map[a]
+                            aristas_cpm.append((ui, vi, f"d={dur[a]:g}"))
+                            if p in criticas_set and a in criticas_set and np.isclose(ef[p], es[a]):
+                                resaltadas_cpm.add((ui, vi))
+
+                    if aristas_cpm:
+                        dibujar_grafo_red(
+                            nombres,
+                            aristas_cpm,
+                            dirigido=True,
+                            titulo=f"Red CPM (Duración total: {proyecto_fin:g})",
+                            resaltadas=resaltadas_cpm,
+                        )
+                    else:
+                        st.info("Agrega predecesoras en las actividades para mostrar las flechas de precedencia en el grafo CPM.")
+
                     st.info(f"Duración total del proyecto: **{proyecto_fin:g}**")
                     if criticas:
                         st.success(f"Actividades críticas: **{' → '.join(criticas)}**")
