@@ -47,7 +47,67 @@ METODOS = {
 opciones = ["Inicio"] + [m for grupo in METODOS.values() for m in grupo]
 
 
-# FUNCIÓN AUXILIAR: DIBUJAR GRAFOS DE REDES (EN CADENA / FLUJO LIMPIO Y SIN CRUCES INNECESARIOS)
+# FUNCIÓN AUXILIAR: CALCULAR POSICIONES ESTILO CADENA CPM (COMO LA IMAGEN DE REFERENCIA)
+def calcular_posiciones_cpm_cadena(nombres, preds, criticas):
+    n = len(nombres)
+    if n == 0:
+        return []
+    if n == 1:
+        return [(0.0, 0.0)]
+
+    crit_set = set(criticas)
+    idx_map = {a: i for i, a in enumerate(nombres)}
+
+    # Ordenar críticos respetando precedencias si existen
+    crit_orden = [a for a in nombres if a in crit_set]
+    no_crit_orden = [a for a in nombres if a not in crit_set]
+
+    coords = [(0.0, 0.0)] * n
+
+    # Espaciado horizontal generoso para que no se encimen nodos ni flechas
+    x_min, x_max = -1.75, 1.75
+    num_crit = len(crit_orden)
+
+    if num_crit > 0:
+        xs_crit = np.linspace(x_min, x_max, num_crit) if num_crit > 1 else [0.0]
+        # Ondulación suave tipo cadena (baja un poco en el inicio/medio y sube a la línea horizontal)
+        for pos_i, act in enumerate(crit_orden):
+            idx = idx_map[act]
+            if num_crit <= 4:
+                y_val = -0.18 if (0 < pos_i < num_crit - 1 and pos_i % 2 == 1) else 0.0
+            else:
+                if pos_i == 0:
+                    y_val = 0.0
+                elif pos_i == 1:
+                    y_val = -0.55
+                elif pos_i == 2:
+                    y_val = -0.55
+                else:
+                    y_val = 0.0
+            coords[idx] = (float(xs_crit[pos_i]), float(y_val))
+
+    # Colocar actividades no críticas arriba de la cadena principal
+    if no_crit_orden:
+        num_nc = len(no_crit_orden)
+        for k, act in enumerate(no_crit_orden):
+            idx = idx_map[act]
+            # Intentar ubicar cerca de su predecesora en X
+            x_base = None
+            for p in preds.get(act, []):
+                if p in idx_map:
+                    px, _ = coords[idx_map[p]]
+                    x_base = px + 0.38
+                    break
+            if x_base is None:
+                x_base = -1.1 + (2.2 * k / max(num_nc - 1, 1))
+            x_clamped = float(np.clip(x_base + (k - (num_nc - 1) / 2.0) * 0.25, x_min + 0.35, x_max - 0.35))
+            y_clamped = float(0.62 if k % 2 == 0 else 0.72)
+            coords[idx] = (x_clamped, y_clamped)
+
+    return coords
+
+
+# FUNCIÓN AUXILIAR: DIBUJAR GRAFOS DE REDES
 def dibujar_grafo_red(
     nodos,
     aristas_info,
@@ -56,10 +116,11 @@ def dibujar_grafo_red(
     resaltadas=None,
     color_resaltado="#15803d",
     nodos_resaltados=None,
-    color_nodo_resaltado="#dc2626",
+    color_nodo_resaltado="#e74c3c",
     mostrar_etiquetas_aristas=True,
-    layout_cadena=False,
     posiciones_personalizadas=None,
+    flechas_en_resaltadas=True,
+    flechas_en_normales=True,
 ):
     resaltadas = resaltadas or set()
     nodos_resaltados = nodos_resaltados or set()
@@ -69,21 +130,6 @@ def dibujar_grafo_red(
 
     if posiciones_personalizadas is not None and len(posiciones_personalizadas) == n:
         coords = posiciones_personalizadas
-    elif layout_cadena and n > 1:
-        max_por_fila = 8
-        n_filas = int(np.ceil(n / max_por_fila))
-        coords = []
-        for idx in range(n):
-            fila = idx // max_por_fila
-            col = idx % max_por_fila
-            items_fila = min(max_por_fila, n - fila * max_por_fila)
-            if items_fila == 1:
-                x = 0.0
-            else:
-                x = -1.65 + (3.30 * col / (items_fila - 1))
-            y_base = 0.0 if n_filas == 1 else (0.75 - 1.50 * fila / (n_filas - 1))
-            y = y_base + (0.10 if col % 2 == 0 else -0.10)
-            coords.append((x, y))
     elif n == 1:
         coords = [(0.0, 0.0)]
     elif n == 2:
@@ -109,9 +155,7 @@ def dibujar_grafo_red(
             coords.append((x, y))
 
     pos = {i: coords[i] for i in range(n)}
-    ancho_fig = 11.5 if layout_cadena else 9.5
-    alto_fig = 4.6 if layout_cadena else 5.6
-    fig, ax = plt.subplots(figsize=(ancho_fig, alto_fig))
+    fig, ax = plt.subplots(figsize=(11.5, 5.2))
 
     tiene_resaltadas = len(resaltadas) > 0
 
@@ -131,19 +175,18 @@ def dibujar_grafo_red(
 
         if es_res:
             color_a = color_resaltado
-            lw_a = 3.0
+            lw_a = 2.8
             estilo_linea = "-"
             z_a = 3
+            con_flecha = dirigido and flechas_en_resaltadas
         else:
             color_a = "#94a3b8" if tiene_resaltadas else "#64748b"
-            lw_a = 1.4
+            lw_a = 1.35
             estilo_linea = "-"
             z_a = 2
+            con_flecha = dirigido and flechas_en_normales
 
-        tiene_inversa = any(a == v and b == u for a, b, _ in aristas_info)
-        rad = 0.16 if (dirigido and tiene_inversa) else (0.04 if dirigido else 0.0)
-
-        if dirigido:
+        if con_flecha:
             ax.annotate(
                 "",
                 xy=(x2, y2),
@@ -153,9 +196,9 @@ def dibujar_grafo_red(
                     color=color_a,
                     lw=lw_a,
                     linestyle=estilo_linea,
-                    shrinkA=24,
-                    shrinkB=24,
-                    connectionstyle=f"arc3,rad={rad}",
+                    shrinkA=23,
+                    shrinkB=23,
+                    mutation_scale=12,
                 ),
                 zorder=z_a,
             )
@@ -167,8 +210,6 @@ def dibujar_grafo_red(
             largo = np.hypot(dx, dy)
             nx_vec, ny_vec = (-dy / largo, dx / largo) if largo > 1e-6 else (0.0, 1.0)
             offset = 0.13 if (idx_a % 2 == 0) else -0.13
-            if rad > 0:
-                offset = 0.16
             mx = (x1 + x2) / 2 + nx_vec * offset
             my = (y1 + y2) / 2 + ny_vec * offset
 
@@ -194,7 +235,7 @@ def dibujar_grafo_red(
     xs = [pos[i][0] for i in range(n)]
     ys = [pos[i][1] for i in range(n)]
     colores_nodos = [
-        color_nodo_resaltado if i in nodos_resaltados else "#2563eb"
+        color_nodo_resaltado if i in nodos_resaltados else "#1d5fd6"
         for i in range(n)
     ]
     bordes_nodos = [
@@ -202,7 +243,7 @@ def dibujar_grafo_red(
         for i in range(n)
     ]
 
-    ax.scatter(xs, ys, s=820, color=colores_nodos, edgecolors=bordes_nodos, linewidths=2.0, zorder=4)
+    ax.scatter(xs, ys, s=860, color=colores_nodos, edgecolors=bordes_nodos, linewidths=1.8, zorder=4)
 
     for i, etiqueta in enumerate(nodos):
         ax.text(
@@ -210,16 +251,16 @@ def dibujar_grafo_red(
             pos[i][1],
             str(etiqueta),
             color="white",
-            fontsize=9.0,
+            fontsize=8.8,
             fontweight="bold",
             ha="center",
             va="center",
             zorder=6,
         )
 
-    ax.set_title(titulo, fontsize=12, fontweight="bold", pad=12)
+    ax.set_title(titulo, fontsize=12.5, fontweight="bold", pad=14)
     ax.set_xlim(-2.05, 2.05)
-    ax.set_ylim(-1.45, 1.45)
+    ax.set_ylim(-1.05, 1.05)
     ax.axis("off")
     plt.tight_layout()
     st.pyplot(fig)
@@ -1047,7 +1088,7 @@ elif seleccion == "9. Ruta crítica (CPM)":
                     st.subheader("1. Tabla de tiempos (CPM)")
                     st.dataframe(pd.DataFrame(tabla_cpm), use_container_width=True)
 
-                    st.subheader("2. Red del proyecto (Rojo = Ruta crítica)")
+                    st.subheader("2. Diagrama de Red CPM (Rojo = Ruta crítica)")
                     nodos_cpm_lbl = [f"{a}\n({dur[a]:g})" for a in nombres]
                     idx_map = {a: i for i, a in enumerate(nombres)}
                     aristas_cpm = []
@@ -1063,20 +1104,23 @@ elif seleccion == "9. Ruta crítica (CPM)":
                                 resaltadas_cpm.add((ui, vi))
 
                     if aristas_cpm:
+                        coords_cpm = calcular_posiciones_cpm_cadena(nombres, preds, criticas)
                         dibujar_grafo_red(
                             nodos_cpm_lbl,
                             aristas_cpm,
                             dirigido=True,
-                            titulo=f"Diagrama de Red CPM (Duración total: {proyecto_fin:g})",
+                            titulo=f"Diagrama de Red CPM (Rojo = Ruta Crítica) — Duración total: {proyecto_fin:g}",
                             resaltadas=resaltadas_cpm,
-                            color_resaltado="#dc2626",
+                            color_resaltado="#e74c3c",
                             nodos_resaltados=nodos_crit_idx,
-                            color_nodo_resaltado="#dc2626",
+                            color_nodo_resaltado="#e74c3c",
                             mostrar_etiquetas_aristas=False,
-                            layout_cadena=True,
+                            posiciones_personalizadas=coords_cpm,
+                            flechas_en_resaltadas=True,
+                            flechas_en_normales=False,
                         )
                     else:
-                        st.info("Agrega predecesoras en las actividades para mostrar las flechas de precedencia en el grafo CPM.")
+                        st.info("Agrega predecesoras en las actividades para mostrar las conexiones de precedencia en el grafo CPM.")
 
                     st.info(f"Duración total del proyecto: **{proyecto_fin:g}**")
                     if criticas:
