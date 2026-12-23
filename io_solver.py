@@ -48,8 +48,19 @@ opciones = ["Inicio"] + [m for grupo in METODOS.values() for m in grupo]
 
 
 # FUNCIÓN AUXILIAR: DIBUJAR GRAFOS DE REDES (MENOS CRUCES, SIN RECORTES Y ESTILO LIMPIO)
-def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltadas=None, color_resaltado="#15803d"):
+def dibujar_grafo_red(
+    nodos,
+    aristas_info,
+    dirigido=True,
+    titulo="Red",
+    resaltadas=None,
+    color_resaltado="#15803d",
+    nodos_resaltados=None,
+    color_nodo_resaltado="#dc2626",
+    mostrar_etiquetas_aristas=True,
+):
     resaltadas = resaltadas or set()
+    nodos_resaltados = nodos_resaltados or set()
     n = len(nodos)
     if n == 0:
         return
@@ -65,8 +76,8 @@ def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltad
         coords = []
         for idx in range(n):
             col = idx % n_cols
-            items_en_col = sum(1 for k in range(n) if (k % n_cols) == col)
             pos_en_col = sum(1 for k in range(idx) if (k % n_cols) == col)
+            items_en_col = sum(1 for k in range(n) if (k % n_cols) == col)
 
             x = -1.35 + (2.70 * col / max(n_cols - 1, 1))
             if items_en_col == 1:
@@ -79,7 +90,7 @@ def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltad
             coords.append((x, y))
 
     pos = {i: coords[i] for i in range(n)}
-    fig, ax = plt.subplots(figsize=(9.0, 5.8))
+    fig, ax = plt.subplots(figsize=(9.5, 5.6))
 
     tiene_resaltadas = len(resaltadas) > 0
 
@@ -103,13 +114,13 @@ def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltad
             estilo_linea = "-"
             z_a = 3
         else:
-            color_a = "#64748b" if not tiene_resaltadas else "#94a3b8"
-            lw_a = 1.5 if not tiene_resaltadas else 1.3
-            estilo_linea = "-" if not tiene_resaltadas else "--"
+            color_a = "#94a3b8" if tiene_resaltadas else "#64748b"
+            lw_a = 1.4
+            estilo_linea = "-"
             z_a = 2
 
         tiene_inversa = any(a == v and b == u for a, b, _ in aristas_info)
-        rad = 0.14 if (dirigido and tiene_inversa) else (0.04 if dirigido else 0.0)
+        rad = 0.14 if (dirigido and tiene_inversa) else (0.03 if dirigido else 0.0)
 
         if dirigido:
             ax.annotate(
@@ -121,8 +132,8 @@ def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltad
                     color=color_a,
                     lw=lw_a,
                     linestyle=estilo_linea,
-                    shrinkA=24,
-                    shrinkB=24,
+                    shrinkA=25,
+                    shrinkB=25,
                     connectionstyle=f"arc3,rad={rad}",
                 ),
                 zorder=z_a,
@@ -130,38 +141,47 @@ def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltad
         else:
             ax.plot([x1, x2], [y1, y2], color=color_a, lw=lw_a, linestyle=estilo_linea, zorder=z_a)
 
-        dx, dy = x2 - x1, y2 - y1
-        largo = np.hypot(dx, dy)
-        nx_vec, ny_vec = (-dy / largo, dx / largo) if largo > 1e-6 else (0.0, 1.0)
+        if mostrar_etiquetas_aristas and lbl:
+            dx, dy = x2 - x1, y2 - y1
+            largo = np.hypot(dx, dy)
+            nx_vec, ny_vec = (-dy / largo, dx / largo) if largo > 1e-6 else (0.0, 1.0)
+            offset = 0.13 if (idx_a % 2 == 0) else -0.13
+            if rad > 0:
+                offset = 0.16
+            mx = (x1 + x2) / 2 + nx_vec * offset
+            my = (y1 + y2) / 2 + ny_vec * offset
 
-        offset = 0.13 if (idx_a % 2 == 0) else -0.13
-        if rad > 0:
-            offset = 0.16
-        mx = (x1 + x2) / 2 + nx_vec * offset
-        my = (y1 + y2) / 2 + ny_vec * offset
-
-        ax.text(
-            mx,
-            my,
-            str(lbl),
-            fontsize=8.5,
-            fontweight="bold" if es_res else "normal",
-            color=color_a if es_res else "#0f172a",
-            ha="center",
-            va="center",
-            bbox=dict(
-                boxstyle="round,pad=0.22",
-                fc="white",
-                ec=color_a if es_res else "#cbd5e1",
-                lw=1.2 if es_res else 0.8,
-                alpha=0.96,
-            ),
-            zorder=5,
-        )
+            ax.text(
+                mx,
+                my,
+                str(lbl),
+                fontsize=8.5,
+                fontweight="bold" if es_res else "normal",
+                color=color_a if es_res else "#0f172a",
+                ha="center",
+                va="center",
+                bbox=dict(
+                    boxstyle="round,pad=0.22",
+                    fc="white",
+                    ec=color_a if es_res else "#cbd5e1",
+                    lw=1.2 if es_res else 0.8,
+                    alpha=0.96,
+                ),
+                zorder=5,
+            )
 
     xs = [pos[i][0] for i in range(n)]
     ys = [pos[i][1] for i in range(n)]
-    ax.scatter(xs, ys, s=780, color="#1d70b8", edgecolors="#0f3d66", linewidths=2.0, zorder=4)
+    colores_nodos = [
+        color_nodo_resaltado if i in nodos_resaltados else "#2563eb"
+        for i in range(n)
+    ]
+    bordes_nodos = [
+        "#7f1d1d" if i in nodos_resaltados else "#0f172a"
+        for i in range(n)
+    ]
+
+    ax.scatter(xs, ys, s=850, color=colores_nodos, edgecolors=bordes_nodos, linewidths=2.0, zorder=4)
 
     for i, etiqueta in enumerate(nodos):
         ax.text(
@@ -1006,17 +1026,18 @@ elif seleccion == "9. Ruta crítica (CPM)":
                     st.subheader("1. Tabla de tiempos (CPM)")
                     st.dataframe(pd.DataFrame(tabla_cpm), use_container_width=True)
 
-                    st.subheader("2. Red del proyecto (Ruta crítica en rojo)")
+                    st.subheader("2. Red del proyecto (Rojo = Ruta crítica)")
                     nodos_cpm_lbl = [f"{a}\n({dur[a]:g})" for a in nombres]
                     idx_map = {a: i for i, a in enumerate(nombres)}
                     aristas_cpm = []
                     resaltadas_cpm = set()
                     criticas_set = set(criticas)
+                    nodos_crit_idx = {idx_map[a] for a in criticas}
 
                     for a in nombres:
                         for p in preds[a]:
                             ui, vi = idx_map[p], idx_map[a]
-                            aristas_cpm.append((ui, vi, f"d={dur[a]:g}"))
+                            aristas_cpm.append((ui, vi, ""))
                             if p in criticas_set and a in criticas_set and np.isclose(ef[p], es[a]):
                                 resaltadas_cpm.add((ui, vi))
 
@@ -1025,9 +1046,12 @@ elif seleccion == "9. Ruta crítica (CPM)":
                             nodos_cpm_lbl,
                             aristas_cpm,
                             dirigido=True,
-                            titulo=f"Red CPM (Duración total: {proyecto_fin:g})",
+                            titulo=f"Diagrama de Red CPM (Duración total: {proyecto_fin:g})",
                             resaltadas=resaltadas_cpm,
                             color_resaltado="#dc2626",
+                            nodos_resaltados=nodos_crit_idx,
+                            color_nodo_resaltado="#dc2626",
+                            mostrar_etiquetas_aristas=False,
                         )
                     else:
                         st.info("Agrega predecesoras en las actividades para mostrar las flechas de precedencia en el grafo CPM.")
