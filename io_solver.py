@@ -41,26 +41,52 @@ METODOS = {
     ],
     "TEORÍA DE JUEGOS": [
         "10. Estrategias puras y mixtas",
+        "11. Árbol de decisiones",
     ],
 }
 opciones = ["Inicio"] + [m for grupo in METODOS.values() for m in grupo]
 
 
-# FUNCIÓN AUXILIAR: DIBUJAR GRAFOS DE REDES (CON ETIQUETAS SEPARADAS)
+# FUNCIÓN AUXILIAR: DIBUJAR GRAFOS DE REDES (MENOS CRUCES Y SIN RECORTES)
 def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltadas=None):
     resaltadas = resaltadas or set()
     n = len(nodos)
     if n == 0:
         return
 
-    angulos = np.linspace(np.pi / 2, np.pi / 2 - 2 * np.pi, n, endpoint=False)
-    pos = {i: (np.cos(angulos[i]), np.sin(angulos[i])) for i in range(n)}
+    if n == 1:
+        coords = [(0.0, 0.0)]
+    elif n == 2:
+        coords = [(-1.1, 0.0), (1.1, 0.0)]
+    elif n == 3:
+        coords = [(-1.2, 0.35), (0.0, -0.35), (1.2, 0.35)]
+    else:
+        n_cols = int(np.ceil(np.sqrt(n)))
+        coords = []
+        for idx in range(n):
+            col = idx % n_cols
+            items_en_col = sum(1 for k in range(n) if (k % n_cols) == col)
+            pos_en_col = sum(1 for k in range(idx) if (k % n_cols) == col)
 
-    fig, ax = plt.subplots(figsize=(7.5, 5.5))
+            x = -1.35 + (2.70 * col / max(n_cols - 1, 1))
+            if items_en_col == 1:
+                y = 0.0
+            else:
+                y = 1.05 - (2.10 * pos_en_col / (items_en_col - 1))
+
+            if items_en_col > 1:
+                y += 0.12 if col % 2 == 0 else -0.12
+            coords.append((x, y))
+
+    pos = {i: coords[i] for i in range(n)}
+
+    fig, ax = plt.subplots(figsize=(8.8, 5.8))
 
     ordenadas_dibujo = sorted(
         aristas_info,
-        key=lambda item: 1 if ((item[0], item[1]) in resaltadas or (not dirigido and (item[1], item[0]) in resaltadas)) else 0,
+        key=lambda item: 1
+        if ((item[0], item[1]) in resaltadas or (not dirigido and (item[1], item[0]) in resaltadas))
+        else 0,
     )
 
     for idx_a, (u, v, lbl) in enumerate(ordenadas_dibujo):
@@ -69,9 +95,12 @@ def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltad
         x1, y1 = pos[u]
         x2, y2 = pos[v]
         es_res = (u, v) in resaltadas or (not dirigido and (v, u) in resaltadas)
-        color_a = "#dc2626" if es_res else "#475569"
-        lw_a = 2.8 if es_res else 1.6
+        color_a = "#dc2626" if es_res else "#64748b"
+        lw_a = 2.8 if es_res else 1.5
         z_a = 3 if es_res else 2
+
+        tiene_inversa = any(a == v and b == u for a, b, _ in aristas_info)
+        rad = 0.15 if (dirigido and tiene_inversa) else (0.05 if dirigido else 0.0)
 
         if dirigido:
             ax.annotate(
@@ -82,9 +111,9 @@ def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltad
                     arrowstyle="-|>",
                     color=color_a,
                     lw=lw_a,
-                    shrinkA=20,
-                    shrinkB=20,
-                    connectionstyle="arc3,rad=0.10",
+                    shrinkA=22,
+                    shrinkB=22,
+                    connectionstyle=f"arc3,rad={rad}",
                 ),
                 zorder=z_a,
             )
@@ -93,29 +122,28 @@ def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltad
 
         dx, dy = x2 - x1, y2 - y1
         largo = np.hypot(dx, dy)
-        if largo > 1e-6:
-            nx_vec, ny_vec = -dy / largo, dx / largo
-        else:
-            nx_vec, ny_vec = 0.0, 1.0
+        nx_vec, ny_vec = (-dy / largo, dx / largo) if largo > 1e-6 else (0.0, 1.0)
 
-        lado = 0.11 if (idx_a % 2 == 0) else -0.11
-        mx = (x1 + x2) / 2 + nx_vec * lado
-        my = (y1 + y2) / 2 + ny_vec * lado
+        offset = 0.14 if (idx_a % 2 == 0) else -0.14
+        if rad > 0:
+            offset = 0.16
+        mx = (x1 + x2) / 2 + nx_vec * offset
+        my = (y1 + y2) / 2 + ny_vec * offset
 
         ax.text(
             mx,
             my,
             str(lbl),
-            fontsize=9,
+            fontsize=8.5,
             fontweight="bold" if es_res else "normal",
             color="#991b1b" if es_res else "#0f172a",
             ha="center",
             va="center",
             bbox=dict(
-                boxstyle="round,pad=0.25",
+                boxstyle="round,pad=0.22",
                 fc="white",
-                ec="#dc2626" if es_res else "#94a3b8",
-                lw=1.2 if es_res else 0.8,
+                ec="#dc2626" if es_res else "#cbd5e1",
+                lw=1.1 if es_res else 0.8,
                 alpha=0.96,
             ),
             zorder=5,
@@ -123,7 +151,7 @@ def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltad
 
     xs = [pos[i][0] for i in range(n)]
     ys = [pos[i][1] for i in range(n)]
-    ax.scatter(xs, ys, s=700, color="#1d4ed8", edgecolors="#172554", linewidths=2.2, zorder=4)
+    ax.scatter(xs, ys, s=650, color="#1d4ed8", edgecolors="#172554", linewidths=2.0, zorder=4)
 
     for i, etiqueta in enumerate(nodos):
         ax.text(
@@ -139,22 +167,28 @@ def dibujar_grafo_red(nodos, aristas_info, dirigido=True, titulo="Red", resaltad
         )
 
     ax.set_title(titulo, fontsize=11.5, fontweight="bold", pad=12)
-    ax.set_xlim(-1.5, 1.5)
-    ax.set_ylim(-1.5, 1.5)
-    ax.set_aspect("equal")
+    ax.set_xlim(-1.85, 1.85)
+    ax.set_ylim(-1.55, 1.55)
     ax.axis("off")
+    plt.tight_layout()
     st.pyplot(fig)
     plt.close(fig)
 
 
 # FUNCIÓN AUXILIAR: OBTENER NOMBRES DE NODOS (LETRAS O NÚMEROS)
 def solicitar_nombres_nodos(n_nodos, prefijo_key):
-    st.subheader("Nombres / letras de los nodos")
+    st.subheader("Nombres de los nodos (letras o números)")
+    st.caption("Puedes ingresar letras (A, B, S, T) o números (1, 2, 3, 4). No deben repetirse.")
     cols = st.columns(min(int(n_nodos), 5))
     nombres = []
     for i in range(int(n_nodos)):
         with cols[i % len(cols)]:
-            val = st.text_input(f"Nodo {i+1}", value="", placeholder="Ej. A", key=f"{prefijo_key}_nom_{i}")
+            val = st.text_input(
+                f"Nodo {i+1}",
+                value="",
+                placeholder="Ej. A o 1",
+                key=f"{prefijo_key}_nom_{i}",
+            )
             nombres.append(val.strip())
     return nombres
 
@@ -564,7 +598,7 @@ elif seleccion == "5. Modelo de asignación":
 # 6. FLUJO MAXIMO
 elif seleccion == "6. Flujo máximo":
     st.header(" #6 Modelos de Redes — Flujo máximo (Ford-Fulkerson)")
-    st.caption("Ingresa nodos (ej. S, A, B, C, D, E, T), fuente, sumidero y aristas con capacidades.")
+    st.caption("Ingresa nodos (letras o números, ej. S, A, B, T o 1, 2, 3), fuente, sumidero y aristas con capacidades.")
 
     c1, c2, c3 = st.columns(3)
     n_nodos = c1.number_input("Número de nodos", min_value=2, max_value=15, value=None, step=1, key="fm_n")
@@ -592,9 +626,9 @@ elif seleccion == "6. Flujo máximo":
 
     if st.button("Calcular flujo máximo", type="primary", key="fm_btn"):
         if n_nodos is None or not all(nombres_nodos):
-            st.warning("Completa el nombre o letra de todos los nodos.")
+            st.warning("Completa el nombre o letra/número de todos los nodos.")
         elif len(set(nombres_nodos)) != len(nombres_nodos):
-            st.warning("Los nombres o letras de los nodos no deben repetirse.")
+            st.warning("Los nombres de los nodos no deben repetirse.")
         elif fuente_nom is None or sumidero_nom is None or n_aristas is None or any(None in a for a in aristas_raw):
             st.warning("Completa fuente, sumidero y todas las aristas.")
         elif fuente_nom == sumidero_nom:
@@ -701,10 +735,10 @@ elif seleccion == "6. Flujo máximo":
 # 7. RUTA MAS CORTA (DIJKSTRA)
 elif seleccion == "7. Ruta más corta (Dijkstra)":
     st.header(" #7 Modelos de Redes — Ruta más corta (Dijkstra)")
-    st.caption("Puedes usar letras o nombres en los nodos (ej. A, B, C, D). Verás la red, el procedimiento y la ruta.")
+    st.caption("Puedes usar letras o números en los nodos (ej. A, B, C, D o 1, 2, 3, 4).")
 
     c1, c2, c3 = st.columns(3)
-    n_nodos = c1.number_input("Número de nodos", min_value=2, max_value=10, value=None, step=1, key="dj_n")
+    n_nodos = c1.number_input("Número de nodos", min_value=2, max_value=12, value=None, step=1, key="dj_n")
 
     nombres_nodos = []
     if n_nodos is not None:
@@ -717,114 +751,102 @@ elif seleccion == "7. Ruta más corta (Dijkstra)":
     fin_nom = c3.selectbox("Nodo destino", [None] + nodos_opts, key="dj_t")
 
     dirigido = st.checkbox("Grafo dirigido", value=False, key="dj_dir")
-    n_aristas = st.number_input("Número de conexiones", min_value=1, max_value=25, value=None, step=1, key="dj_m")
+    n_aristas = st.number_input("Número de conexiones", min_value=1, max_value=35, value=None, step=1, key="dj_m")
 
     aristas_raw = []
     if n_aristas is not None and nodos_listos:
-        st.subheader("Conexiones y pesos")
+        st.subheader("Conexiones y pesos/distancias (≥ 0)")
         for i in range(int(n_aristas)):
             col1, col2, col3 = st.columns(3)
-            u = col1.selectbox(f"Nodo A #{i+1}", [None] + nodos_opts, key=f"dj_u_{i}")
-            v = col2.selectbox(f"Nodo B #{i+1}", [None] + nodos_opts, key=f"dj_v_{i}")
-            w = col3.number_input(f"Peso/distancia #{i+1}", min_value=0.0, value=None, step=1.0, key=f"dj_w_{i}")
-            aristas_raw.append((u, v, w))
+            u = col1.selectbox(f"Desde #{i+1}", [None] + nodos_opts, key=f"dj_u_{i}")
+            v = col2.selectbox(f"Hacia #{i+1}", [None] + nodos_opts, key=f"dj_v_{i}")
+            peso = col3.number_input(f"Peso #{i+1}", min_value=0.0, value=None, step=1.0, key=f"dj_w_{i}")
+            aristas_raw.append((u, v, peso))
 
     if st.button("Calcular ruta más corta", type="primary", key="dj_btn"):
         if n_nodos is None or not all(nombres_nodos):
-            st.warning("Completa el nombre o letra de todos los nodos.")
+            st.warning("Completa los nombres de todos los nodos.")
         elif len(set(nombres_nodos)) != len(nombres_nodos):
-            st.warning("Los nombres o letras de los nodos no deben repetirse.")
+            st.warning("Los nombres de los nodos no deben repetirse.")
         elif inicio_nom is None or fin_nom is None or n_aristas is None or any(None in a for a in aristas_raw):
-            st.warning("Completa todos los campos antes de calcular.")
+            st.warning("Completa inicio, destino y todas las conexiones.")
         else:
             N = int(n_nodos)
             idx_map = {nom: i for i, nom in enumerate(nombres_nodos)}
             s_idx = idx_map[inicio_nom]
             t_idx = idx_map[fin_nom]
-            aristas = [(idx_map[u], idx_map[v], float(w)) for u, v, w in aristas_raw]
 
-            st.divider()
-            st.subheader("1. Gráfica de la red")
-            dibujar_grafo_red(
-                nombres_nodos,
-                [(u, v, f"{w:g}") for u, v, w in aristas],
-                dirigido=dirigido,
-                titulo="Grafo de distancias / costos",
-            )
-
-            ady = {i: [] for i in range(N)}
-            for u, v, w in aristas:
-                ady[u].append((v, w))
+            ady = [[] for _ in range(N)]
+            aristas_plot = []
+            for u, v, w in aristas_raw:
+                ui, vi, wf = idx_map[u], idx_map[v], float(w)
+                ady[ui].append((vi, wf))
                 if not dirigido:
-                    ady[v].append((u, w))
+                    ady[vi].append((ui, wf))
+                aristas_plot.append((ui, vi, f"{wf:g}"))
 
             dist = [np.inf] * N
             prev = [-1] * N
             dist[s_idx] = 0.0
             pq = [(0.0, s_idx)]
+            visitados = set()
             pasos_dj = []
-            paso_num = 1
 
             while pq:
-                d_act, u = heapq.heappop(pq)
-                if d_act > dist[u]:
+                d_cur, u_cur = heapq.heappop(pq)
+                if u_cur in visitados:
                     continue
-                for v, w in ady[u]:
-                    nueva_d = dist[u] + w
-                    if nueva_d < dist[v]:
-                        dist[v] = nueva_d
-                        prev[v] = u
-                        heapq.heappush(pq, (nueva_d, v))
-                        pasos_dj.append(
-                            f"Paso {paso_num}: desde **{nombres_nodos[u]}** hacia **{nombres_nodos[v]}** "
-                            f"(peso {w:g}) → distancia a {nombres_nodos[v]} = **{nueva_d:g}**."
-                        )
-                        paso_num += 1
+                visitados.add(u_cur)
+                actualizaciones = []
+                for v_nxt, w_edge in ady[u_cur]:
+                    if v_nxt not in visitados and d_cur + w_edge < dist[v_nxt]:
+                        dist[v_nxt] = d_cur + w_edge
+                        prev[v_nxt] = u_cur
+                        heapq.heappush(pq, (dist[v_nxt], v_nxt))
+                        actualizaciones.append(f"{nombres_nodos[v_nxt]}={dist[v_nxt]:g}")
+                pasos_dj.append({
+                    "Paso": len(pasos_dj) + 1,
+                    "Nodo visitado": nombres_nodos[u_cur],
+                    "Distancia actual": f"{d_cur:g}" if not np.isinf(d_cur) else "∞",
+                    "Mejoras": ", ".join(actualizaciones) if actualizaciones else "Ninguna",
+                })
 
-            st.subheader("2. Procedimiento paso a paso")
-            if pasos_dj:
-                for p in pasos_dj:
-                    st.write("• " + p)
-            else:
-                st.info("No hubo actualizaciones de distancia.")
-
-            st.dataframe(
-                pd.DataFrame({
-                    "Nodo": nombres_nodos,
-                    "Distancia mínima": [d if not np.isinf(d) else "Inalcanzable" for d in dist],
-                    "Anterior": [nombres_nodos[p] if p != -1 else "-" for p in prev],
-                }),
-                use_container_width=True,
-            )
-
-            st.subheader("3. Ruta más corta y gráfica resaltada")
-            if np.isinf(dist[t_idx]):
-                st.warning(f"No hay ruta desde {inicio_nom} hasta {fin_nom}.")
-            else:
-                camino = []
+            camino_nodos = []
+            aristas_res = set()
+            if not np.isinf(dist[t_idx]):
                 cur = t_idx
                 while cur != -1:
-                    camino.append(cur)
+                    camino_nodos.append(cur)
                     cur = prev[cur]
-                camino.reverse()
-                camino_noms = [nombres_nodos[k] for k in camino]
-                resalt = {(camino[k], camino[k + 1]) for k in range(len(camino) - 1)}
-                dibujar_grafo_red(
-                    nombres_nodos,
-                    [(u, v, f"{w:g}") for u, v, w in aristas],
-                    dirigido=dirigido,
-                    titulo=f"Ruta más corta: {' → '.join(camino_noms)}",
-                    resaltadas=resalt,
-                )
-                st.success(f"Ruta más corta: **{' → '.join(camino_noms)}** | Costo/distancia: **{dist[t_idx]:g}**")
+                camino_nodos.reverse()
+                for k in range(len(camino_nodos) - 1):
+                    aristas_res.add((camino_nodos[k], camino_nodos[k + 1]))
+
+            st.divider()
+            st.subheader("1. Grafo con ruta óptima resaltada")
+            dibujar_grafo_red(
+                nombres_nodos,
+                aristas_plot,
+                dirigido=dirigido,
+                titulo=f"Ruta más corta ({inicio_nom} → {fin_nom})",
+                resaltadas=aristas_res,
+            )
+
+            st.subheader("2. Procedimiento paso a paso")
+            st.dataframe(pd.DataFrame(pasos_dj), use_container_width=True)
+
+            if np.isinf(dist[t_idx]):
+                st.error(f"No existe ruta desde {inicio_nom} hasta {fin_nom}.")
+            else:
+                ruta_str = " → ".join(nombres_nodos[i] for i in camino_nodos)
+                st.success(f"Ruta más corta: **{ruta_str}** | Distancia total: **{dist[t_idx]:g}**")
 
 # 8. ARBOL DE EXPANSION MINIMA (KRUSKAL)
 elif seleccion == "8. Árbol de expansión mínima (Kruskal)":
     st.header(" #8 Modelos de Redes — Árbol de expansión mínima (Kruskal)")
-    st.caption("Puedes usar letras o nombres en los nodos (ej. A, B, C, D). Verás la red, el procedimiento y el árbol resultante.")
+    st.caption("Grafo no dirigido. Puedes usar letras o números en los nodos.")
 
-    n_nodos = st.number_input("Número de nodos", min_value=2, max_value=10, value=None, step=1, key="kr_n")
-
+    n_nodos = st.number_input("Número de nodos", min_value=2, max_value=12, value=None, step=1, key="kr_n")
     nombres_nodos = []
     if n_nodos is not None:
         nombres_nodos = solicitar_nombres_nodos(int(n_nodos), "kr")
@@ -832,39 +854,31 @@ elif seleccion == "8. Árbol de expansión mínima (Kruskal)":
     nodos_listos = bool(n_nodos is not None and all(nombres_nodos) and len(set(nombres_nodos)) == len(nombres_nodos))
     nodos_opts = nombres_nodos if nodos_listos else []
 
-    n_aristas = st.number_input("Número de aristas", min_value=1, max_value=25, value=None, step=1, key="kr_m")
-
+    n_aristas = st.number_input("Número de aristas", min_value=1, max_value=35, value=None, step=1, key="kr_m")
     aristas_raw = []
     if n_aristas is not None and nodos_listos:
-        st.subheader("Aristas y costos")
+        st.subheader("Aristas y costos/pesos")
         for i in range(int(n_aristas)):
             col1, col2, col3 = st.columns(3)
-            u = col1.selectbox(f"Nodo A #{i+1}", [None] + nodos_opts, key=f"kr_u_{i}")
-            v = col2.selectbox(f"Nodo B #{i+1}", [None] + nodos_opts, key=f"kr_v_{i}")
-            w = col3.number_input(f"Costo #{i+1}", min_value=0.0, value=None, step=1.0, key=f"kr_w_{i}")
-            aristas_raw.append((u, v, w))
+            u = col1.selectbox(f"Nodo 1 #{i+1}", [None] + nodos_opts, key=f"kr_u_{i}")
+            v = col2.selectbox(f"Nodo 2 #{i+1}", [None] + nodos_opts, key=f"kr_v_{i}")
+            peso = col3.number_input(f"Costo #{i+1}", value=None, step=1.0, key=f"kr_w_{i}")
+            aristas_raw.append((u, v, peso))
 
     if st.button("Calcular Kruskal", type="primary", key="kr_btn"):
         if n_nodos is None or not all(nombres_nodos):
-            st.warning("Completa el nombre o letra de todos los nodos.")
+            st.warning("Completa los nombres de todos los nodos.")
         elif len(set(nombres_nodos)) != len(nombres_nodos):
-            st.warning("Los nombres o letras de los nodos no deben repetirse.")
+            st.warning("Los nombres de los nodos no deben repetirse.")
         elif n_aristas is None or any(None in a for a in aristas_raw):
-            st.warning("Completa todos los campos antes de calcular.")
+            st.warning("Completa todas las aristas.")
         else:
             N = int(n_nodos)
             idx_map = {nom: i for i, nom in enumerate(nombres_nodos)}
-            aristas = [(float(w), idx_map[u], idx_map[v]) for u, v, w in aristas_raw]
-
-            st.divider()
-            st.subheader("1. Grafo original")
-            dibujar_grafo_red(
-                nombres_nodos,
-                [(u, v, f"{w:g}") for w, u, v in aristas],
-                dirigido=False,
-                titulo="Grafo original",
+            aristas_ord = sorted(
+                [(float(w), idx_map[u], idx_map[v]) for u, v, w in aristas_raw],
+                key=lambda x: x[0],
             )
-
             padre = list(range(N))
 
             def find(x):
@@ -873,244 +887,335 @@ elif seleccion == "8. Árbol de expansión mínima (Kruskal)":
                     x = padre[x]
                 return x
 
-            def union(a, b):
-                ra, rb = find(a), find(b)
-                if ra == rb:
-                    return False
-                padre[rb] = ra
-                return True
-
-            mst = []
-            mst_pares = set()
+            mst_edges = []
+            res_set = set()
+            costo_mst = 0.0
             pasos_kr = []
-            costo_total = 0.0
 
-            for idx, (w, u, v) in enumerate(sorted(aristas, key=lambda t: t[0]), start=1):
-                u_lbl, v_lbl = nombres_nodos[u], nombres_nodos[v]
-                if u == v:
-                    pasos_kr.append(f"Paso {idx}: arista ({u_lbl}–{v_lbl}) costo {w:g} → Descartada (bucle).")
-                elif union(u, v):
-                    mst.append({"Desde": u_lbl, "Hacia": v_lbl, "Costo": w})
-                    mst_pares.add((u, v))
-                    costo_total += w
-                    pasos_kr.append(f"Paso {idx}: arista ({u_lbl}–{v_lbl}) costo {w:g} → **Aceptada**.")
+            for w, u, v in aristas_ord:
+                ru, rv = find(u), find(v)
+                if ru != rv:
+                    padre[ru] = rv
+                    mst_edges.append((u, v, w))
+                    res_set.add((u, v))
+                    costo_mst += w
+                    estado = "Aceptada (une componentes)"
                 else:
-                    pasos_kr.append(f"Paso {idx}: arista ({u_lbl}–{v_lbl}) costo {w:g} → Descartada (forma ciclo).")
+                    estado = "Rechazada (forma ciclo)"
+                pasos_kr.append({
+                    "Arista": f"{nombres_nodos[u]} — {nombres_nodos[v]}",
+                    "Costo": f"{w:g}",
+                    "Decisión": estado,
+                })
 
-            st.subheader("2. Procedimiento paso a paso")
-            for p in pasos_kr:
-                st.write("• " + p)
-
-            if mst:
-                st.dataframe(pd.DataFrame(mst), use_container_width=True)
-
-            st.subheader("3. Árbol de expansión mínima")
+            st.divider()
+            st.subheader("1. Árbol de expansión mínima")
             dibujar_grafo_red(
                 nombres_nodos,
-                [(u, v, f"{w:g}") for w, u, v in aristas],
+                [(u, v, f"{w:g}") for w, u, v in aristas_ord],
                 dirigido=False,
-                titulo="Árbol de expansión mínima (resaltado)",
-                resaltadas=mst_pares,
+                titulo="Kruskal — Aristas seleccionadas en rojo",
+                resaltadas=res_set,
             )
 
-            if len(mst) == N - 1:
-                st.success(f"Costo total mínimo: **{costo_total:g}** ({len(mst)} aristas).")
-            else:
-                st.warning(f"Grafo no conectado ({len(mst)} de {N - 1} aristas). Costo parcial: **{costo_total:g}**.")
+            st.subheader("2. Evaluación ordenada de aristas")
+            st.dataframe(pd.DataFrame(pasos_kr), use_container_width=True)
+            st.success(f"Costo total del MST: **{costo_mst:g}**")
 
 # 9. RUTA CRITICA (CPM)
 elif seleccion == "9. Ruta crítica (CPM)":
     st.header(" #9 Modelos de Redes — Ruta crítica (CPM)")
-    st.caption("Ingresa las actividades, duraciones y predecesoras. Verás el procedimiento, la tabla y la red.")
+    st.caption("Ingresa actividades, duración y predecesoras (puedes usar letras o números en nodos/actividades).")
 
     n_act = st.number_input("Número de actividades", min_value=1, max_value=15, value=None, step=1, key="cpm_n")
-    acts_raw = []
+    acts_data = []
     if n_act is not None:
-        st.subheader("Actividades")
         for i in range(int(n_act)):
             c1, c2, c3 = st.columns([1.2, 1, 1.8])
-            nombre = c1.text_input(f"Actividad #{i+1}", value="", key=f"cpm_nom_{i}")
-            dur = c2.number_input(f"Duración #{i+1}", min_value=0.0, value=None, step=1.0, key=f"cpm_dur_{i}")
-            pred_txt = c3.text_input(f"Predecesoras #{i+1} (coma si hay varias)", value="", key=f"cpm_pred_{i}")
-            acts_raw.append((nombre.strip(), dur, pred_txt.strip()))
+            nom_a = c1.text_input(f"Actividad #{i+1}", value="", placeholder=f"Ej. A o 1", key=f"cpm_a_{i}").strip()
+            dur_a = c2.number_input(f"Duración #{i+1}", min_value=0.0, value=None, step=1.0, key=f"cpm_d_{i}")
+            pred_a = c3.text_input(
+                f"Predecesoras #{i+1} (separadas por coma)",
+                value="",
+                placeholder="Ej. A, B o vacío si inicia",
+                key=f"cpm_p_{i}",
+            ).strip()
+            acts_data.append((nom_a or f"Act_{i+1}", dur_a, pred_a))
 
     if st.button("Calcular ruta crítica", type="primary", key="cpm_btn"):
-        if n_act is None or any(not nom or dur is None for nom, dur, _ in acts_raw):
-            st.warning("Ingresa el nombre y la duración de todas las actividades.")
+        if n_act is None or any(d is None for _, d, _ in acts_data):
+            st.warning("Completa la duración de todas las actividades.")
         else:
-            acts = []
-            for nom, dur, p_txt in acts_raw:
-                preds = [p.strip() for p in p_txt.split(",") if p.strip()]
-                acts.append({"id": nom, "dur": float(dur), "preds": preds})
+            nombres = [a for a, _, _ in acts_data]
+            if len(set(nombres)) != len(nombres):
+                st.warning("Los nombres de las actividades no deben repetirse.")
+            else:
+                dur = {a: float(d) for a, d, _ in acts_data}
+                preds = {}
+                for a, _, p_str in acts_data:
+                    lista_p = [x.strip() for x in p_str.split(",") if x.strip()]
+                    preds[a] = lista_p
 
-            ES = {a["id"]: 0.0 for a in acts}
-            EF = {a["id"]: a["dur"] for a in acts}
+                if any(p not in dur for lista in preds.values() for p in lista):
+                    st.warning("Revisa que todas las predecesoras existan en la lista de actividades.")
+                else:
+                    es, ef = {}, {}
+                    for a in nombres:
+                        es[a] = max([ef[p] for p in preds[a]], default=0.0)
+                        ef[a] = es[a] + dur[a]
 
-            for _ in range(len(acts) + 1):
-                for a in acts:
-                    aid = a["id"]
-                    preds_val = [p for p in a["preds"] if p in EF]
-                    es_val = max(EF[p] for p in preds_val) if preds_val else 0.0
-                    ES[aid] = es_val
-                    EF[aid] = es_val + a["dur"]
+                    proyecto_fin = max(ef.values(), default=0.0)
+                    sucesores = {a: [] for a in nombres}
+                    for a in nombres:
+                        for p in preds[a]:
+                            sucesores[p].append(a)
 
-            dur_proyecto = max(EF.values()) if EF else 0.0
-            LF = {a["id"]: dur_proyecto for a in acts}
-            LS = {a["id"]: dur_proyecto - a["dur"] for a in acts}
+                    lf, ls = {}, {}
+                    for a in reversed(nombres):
+                        lf[a] = min([ls[s] for s in sucesores[a]], default=proyecto_fin)
+                        ls[a] = lf[a] - dur[a]
 
-            for _ in range(len(acts) + 1):
-                for a in reversed(acts):
-                    aid = a["id"]
-                    sucesores = [b["id"] for b in acts if aid in b["preds"]]
-                    lf_val = min(LS[s] for s in sucesores) if sucesores else dur_proyecto
-                    LF[aid] = lf_val
-                    LS[aid] = lf_val - a["dur"]
+                    tabla_cpm = []
+                    criticas = []
+                    for a in nombres:
+                        holgura = ls[a] - es[a]
+                        es_crit = abs(holgura) < 1e-7
+                        if es_crit:
+                            criticas.append(a)
+                        tabla_cpm.append({
+                            "Actividad": a,
+                            "Duración": dur[a],
+                            "ES": es[a],
+                            "EF": ef[a],
+                            "LS": ls[a],
+                            "LF": lf[a],
+                            "Holgura": round(holgura, 4),
+                            "Crítica": "Sí" if es_crit else "No",
+                        })
 
-            tabla_cpm = []
-            criticas = set()
-            for a in acts:
-                aid = a["id"]
-                holgura = LS[aid] - ES[aid]
-                es_crit = abs(holgura) < 1e-6
-                if es_crit:
-                    criticas.add(aid)
-                tabla_cpm.append({
-                    "Actividad": aid,
-                    "Duración": a["dur"],
-                    "ES": ES[aid],
-                    "EF": EF[aid],
-                    "LS": LS[aid],
-                    "LF": LF[aid],
-                    "Holgura": round(holgura, 4),
-                    "Crítica": "Sí" if es_crit else "No",
-                })
+                    st.dataframe(pd.DataFrame(tabla_cpm), use_container_width=True)
+                    st.info(f"Duración total del proyecto: **{proyecto_fin:g}**")
+                    if criticas:
+                        st.success(f"Actividades críticas: **{' → '.join(criticas)}**")
 
-            st.divider()
-            st.subheader("1. Procedimiento paso a paso")
-            st.write("• **Pase hacia adelante:** ES = máx(EF predecesoras), EF = ES + duración.")
-            st.write("• **Pase hacia atrás:** LF = mín(LS sucesoras), LS = LF - duración.")
-            st.write("• **Holgura:** LS - ES (las actividades con holgura 0 forman la ruta crítica).")
-
-            st.subheader("2. Tabla CPM")
-            st.dataframe(pd.DataFrame(tabla_cpm), use_container_width=True)
-
-            st.subheader("3. Red de precedencias")
-            ids_nodos = [a["id"] for a in acts]
-            idx_map = {aid: idx for idx, aid in enumerate(ids_nodos)}
-            aristas_cpm = []
-            resalt_cpm = set()
-            for a in acts:
-                aid = a["id"]
-                for p in a["preds"]:
-                    if p in idx_map:
-                        aristas_cpm.append((idx_map[p], idx_map[aid], f"{a['dur']:g}"))
-                        if p in criticas and aid in criticas:
-                            resalt_cpm.add((idx_map[p], idx_map[aid]))
-
-            dibujar_grafo_red(
-                ids_nodos,
-                aristas_cpm,
-                dirigido=True,
-                titulo="Red de actividades (CPM)",
-                resaltadas=resalt_cpm,
-            )
-
-            st.success(
-                f"Duración total: **{dur_proyecto:g}** | "
-                f"Actividades críticas: **{', '.join([a['id'] for a in acts if a['id'] in criticas]) or 'Ninguna'}**"
-            )
-
-# 10. TEORIA DE JUEGOS (ESTRATEGIAS PURAS Y MIXTAS)
+# 10. ESTRATEGIAS PURAS Y MIXTAS
 elif seleccion == "10. Estrategias puras y mixtas":
-    st.header(" #10 Teoría de juegos — Estrategias puras y mixtas")
-    st.caption("A (filas) maximiza su pago; B (columnas) minimiza el pago de A. Hay punto de silla cuando Maximin = Minimax (mínimo de fila = máximo de columna).")
+    st.header(" #10 Teoría de Juegos — Estrategias puras y mixtas")
+    st.caption("Matriz de pagos para el Jugador 1 (filas) frente al Jugador 2 (columnas).")
 
     c1, c2 = st.columns(2)
-    filas = c1.number_input("Estrategias de A (filas)", min_value=2, max_value=8, value=None, step=1, key="tj_filas")
-    columnas = c2.number_input("Estrategias de B (columnas)", min_value=2, max_value=8, value=None, step=1, key="tj_cols")
+    n_f = c1.number_input("Estrategias Jugador 1 (filas)", min_value=2, max_value=5, value=None, step=1, key="tj_f")
+    n_c = c2.number_input("Estrategias Jugador 2 (columnas)", min_value=2, max_value=5, value=None, step=1, key="tj_c")
 
-    matriz_datos = []
-    if filas is not None and columnas is not None:
-        f_int, c_int = int(filas), int(columnas)
-        st.subheader("Matriz de pagos (Jugador A)")
-        for i in range(f_int):
-            cols_ui = st.columns(c_int)
-            matriz_datos.append([cols_ui[j].number_input(f"A{i+1} vs B{j+1}", value=None, step=1.0, key=f"tj_pay_{i}_{j}") for j in range(c_int)])
+    mat_tj = []
+    if n_f is not None and n_c is not None:
+        nf, nc = int(n_f), int(n_c)
+        st.subheader("Matriz de pagos (Jugador 1)")
+        for i in range(nf):
+            cols = st.columns(nc)
+            mat_tj.append([cols[j].number_input(f"F{i+1},C{j+1}", value=None, step=1.0, key=f"tj_v_{i}_{j}") for j in range(nc)])
 
-    if st.button("Resolver juego", type="primary", key="tj_resolver"):
-        if filas is None or columnas is None or any(v is None for fila in matriz_datos for v in fila):
-            st.warning("Completa las dimensiones y todos los valores de la matriz.")
+    if st.button("Analizar juego", type="primary", key="tj_btn"):
+        if n_f is None or n_c is None or any(v is None for fila in mat_tj for v in fila):
+            st.warning("Completa todos los valores de la matriz de pagos.")
         else:
-            M = np.array(matriz_datos, dtype=float)
+            M = np.array(mat_tj, dtype=float)
             min_filas = np.min(M, axis=1)
             max_cols = np.max(M, axis=0)
             maximin = float(np.max(min_filas))
             minimax = float(np.min(max_cols))
-            hay_silla = bool(np.isclose(maximin, minimax))
 
-            celdas_silla = []
-            for i in range(M.shape[0]):
-                for j in range(M.shape[1]):
-                    if np.isclose(M[i, j], min_filas[i]) and np.isclose(M[i, j], max_cols[j]):
-                        celdas_silla.append((i, j, float(M[i, j])))
+            st.write(f"• Máximo de mínimos por fila (Maximin): **{maximin:g}**")
+            st.write(f"• Mínimo de máximos por columna (Minimax): **{minimax:g}**")
 
-            st.divider()
-            st.subheader("Paso 1. Mínimo de cada fila (Maximin) y máximo de cada columna (Minimax)")
-            col_a, col_b = st.columns(2)
-            with col_a:
-                st.dataframe(
-                    pd.DataFrame({
-                        "Estrategia A": [f"A{i+1}" for i in range(M.shape[0])],
-                        "Mínimo de fila": min_filas,
-                    }),
-                    use_container_width=True,
-                )
-                st.write(f"**Maximin** = mayor de los mínimos de fila = **{maximin:g}**")
-
-            with col_b:
-                st.dataframe(
-                    pd.DataFrame({
-                        "Estrategia B": [f"B{j+1}" for j in range(M.shape[1])],
-                        "Máximo de columna": max_cols,
-                    }),
-                    use_container_width=True,
-                )
-                st.write(f"**Minimax** = menor de los máximos de columna = **{minimax:g}**")
-
-            st.subheader("Paso 2. ¿Cómo saber si tiene punto de silla?")
-            st.write(
-                "Regla: existe **punto de silla** si **Maximin = Minimax** y la celda es a la vez el "
-                "**mínimo de su fila** y el **máximo de su columna**."
-            )
-
-            if hay_silla and celdas_silla:
-                desc_celdas = [f"(A{i+1}, B{j+1}) con valor {val:g}" for i, j, val in celdas_silla]
-                st.success(
-                    f"**Sí tiene punto de silla** porque Maximin ({maximin:g}) = Minimax ({minimax:g}). "
-                    f"Ubicación: **{', '.join(desc_celdas)}** → Valor del juego **V = {maximin:g}** (estrategia pura)."
-                )
+            if np.isclose(maximin, minimax):
+                sillas = [(int(i), int(j)) for i in range(M.shape[0]) for j in range(M.shape[1]) if np.isclose(M[i, j], maximin)]
+                sillas_txt = ", ".join(f"(F{i+1}, C{j+1})" for i, j in sillas)
+                st.success(f"Existe **punto de silla (estrategia pura)** en {sillas_txt} con valor **{maximin:g}**.")
             else:
-                st.warning(
-                    f"**No tiene punto de silla** porque Maximin ({maximin:g}) ≠ Minimax ({minimax:g}). "
-                    "Ninguna celda es mínimo de su fila y máximo de su columna a la vez; se analizan **estrategias mixtas**."
-                )
-
-                st.subheader("Paso 3. Estrategias mixtas")
+                st.info("No hay punto de silla en estrategias puras; corresponde analizar **estrategias mixtas**.")
                 if M.shape == (2, 2):
                     a, b = M[0, 0], M[0, 1]
-                    c, d = M[1, 0], M[1, 1]
-                    den = a - b - c + d
-                    if np.isclose(den, 0):
-                        st.error("El denominador (a - b - c + d) es 0.")
-                    else:
-                        p = (d - c) / den
-                        q = (d - b) / den
-                        V = (a * d - b * c) / den
-                        st.write(f"p (A1) = {p:.4f} ({p*100:.2f}%), 1 - p (A2) = {1-p:.4f} ({(1-p)*100:.2f}%)")
-                        st.write(f"q (B1) = {q:.4f} ({q*100:.2f}%), 1 - q (B2) = {1-q:.4f} ({(1-q)*100:.2f}%)")
-                        st.write(f"Valor esperado V = **{V:.4f}**")
-                else:
-                    st.info("La fórmula directa de estrategias mixtas está implementada para matrices de **2×2**.")
+                    c_v, d = M[1, 0], M[1, 1]
+                    denom_p = (a - b - c_v + d)
+                    if not np.isclose(denom_p, 0.0):
+                        p = (d - b) / denom_p
+                        if 0.0 <= p <= 1.0:
+                            ve1 = p * a + (1 - p) * c_v
+                            st.write(f"• Estrategia mixta Jugador 1: **p = {p:.3f}** en Fila 1, **1 - p = {1 - p:.3f}** en Fila 2 → VE = **{ve1:.3f}**")
+                    denom_q = (a - b - c_v + d)
+                    if not np.isclose(denom_q, 0.0):
+                        q = (d - c_v) / denom_q
+                        if 0.0 <= q <= 1.0:
+                            st.write(f"• Estrategia mixta Jugador 2: **q = {q:.3f}** en Col 1, **1 - q = {1 - q:.3f}** en Col 2")
 
-st.divider()
-st.caption("Proyecto académico · Investigación de Operaciones")
+# 11. ARBOL DE DECISIONES
+elif seleccion == "11. Árbol de decisiones":
+    st.header(" #11 Teoría de Juegos — Árbol de decisiones")
+    st.caption("Evalúa alternativas de decisión, escenarios con probabilidad y pagos/utilidades mediante Valor Esperado (VE).")
+
+    col_d1, col_d2 = st.columns(2)
+    objetivo_ad = col_d1.selectbox("Criterio de decisión", [None, "Maximizar", "Minimizar"], key="ad_obj")
+    n_alt = col_d2.number_input("Número de alternativas (ramas de decisión)", min_value=1, max_value=6, value=None, step=1, key="ad_nalt")
+
+    alternativas_data = []
+    if n_alt is not None:
+        for i in range(int(n_alt)):
+            st.divider()
+            st.subheader(f"Alternativa {i+1}")
+            c_nom, c_tipo, c_esc = st.columns([1.4, 1.2, 1.2])
+            nombre_alt = c_nom.text_input(
+                f"Nombre de la alternativa {i+1}",
+                value="",
+                placeholder=f"Ej. Opción {i+1} o A",
+                key=f"ad_nom_{i}",
+            ).strip()
+            tipo_rama = c_tipo.selectbox(
+                f"Tipo de rama #{i+1}",
+                ["Con incertidumbre (probabilidades)", "Pago directo (sin azar)"],
+                key=f"ad_tipo_{i}",
+            )
+
+            if tipo_rama == "Pago directo (sin azar)":
+                pago_dir = st.number_input(f"Pago / resultado directo #{i+1}", value=None, step=1.0, key=f"ad_pago_dir_{i}")
+                alternativas_data.append({
+                    "nombre": nombre_alt or f"Alternativa {i+1}",
+                    "tipo": "directo",
+                    "pago": pago_dir,
+                    "escenarios": [],
+                })
+            else:
+                n_esc = c_esc.number_input(
+                    f"N.º de escenarios #{i+1}",
+                    min_value=1,
+                    max_value=6,
+                    value=None,
+                    step=1,
+                    key=f"ad_nesc_{i}",
+                )
+                escenarios = []
+                if n_esc is not None:
+                    for j in range(int(n_esc)):
+                        e1, e2, e3 = st.columns([1.2, 1, 1])
+                        nom_e = e1.text_input(
+                            f"Escenario {j+1} (Alt {i+1})",
+                            value="",
+                            placeholder=f"E{j+1}",
+                            key=f"ad_enom_{i}_{j}",
+                        ).strip()
+                        prob_e = e2.number_input(
+                            f"Probabilidad p_{j+1} (0 a 1)",
+                            min_value=0.0,
+                            max_value=1.0,
+                            value=None,
+                            step=0.05,
+                            key=f"ad_prob_{i}_{j}",
+                        )
+                        pago_e = e3.number_input(
+                            f"Pago / utilidad #{j+1}",
+                            value=None,
+                            step=1.0,
+                            key=f"ad_pago_{i}_{j}",
+                        )
+                        escenarios.append({
+                            "nombre": nom_e or f"Esc {j+1}",
+                            "prob": prob_e,
+                            "pago": pago_e,
+                        })
+                alternativas_data.append({
+                    "nombre": nombre_alt or f"Alternativa {i+1}",
+                    "tipo": "azar",
+                    "n_esc": n_esc,
+                    "escenarios": escenarios,
+                })
+
+    if st.button("Evaluar árbol de decisiones", type="primary", key="ad_btn"):
+        if objetivo_ad is None or n_alt is None:
+            st.warning("Selecciona el criterio y el número de alternativas.")
+        else:
+            error_validacion = False
+            for alt in alternativas_data:
+                if alt["tipo"] == "directo":
+                    if alt["pago"] is None:
+                        st.warning(f"Completa el pago directo de '{alt['nombre']}'.")
+                        error_validacion = True
+                        break
+                else:
+                    if alt["n_esc"] is None or any(e["prob"] is None or e["pago"] is None for e in alt["escenarios"]):
+                        st.warning(f"Completa todas las probabilidades y pagos de '{alt['nombre']}'.")
+                        error_validacion = True
+                        break
+                    suma_p = sum(float(e["prob"]) for e in alt["escenarios"])
+                    if not np.isclose(suma_p, 1.0, atol=1e-3):
+                        st.warning(f"En '{alt['nombre']}', las probabilidades suman {suma_p:g}; deben sumar 1.0.")
+                        error_validacion = True
+                        break
+
+            if not error_validacion:
+                resumen = []
+                for idx_a, alt in enumerate(alternativas_data):
+                    if alt["tipo"] == "directo":
+                        ve = float(alt["pago"])
+                        detalle = f"Pago directo = {ve:g}"
+                    else:
+                        ve = sum(float(e["prob"]) * float(e["pago"]) for e in alt["escenarios"])
+                        detalle = " + ".join(f"({float(e['prob']):g}×{float(e['pago']):g})" for e in alt["escenarios"])
+                    resumen.append({
+                        "idx": idx_a,
+                        "Alternativa": alt["nombre"],
+                        "Cálculo": detalle,
+                        "Valor Esperado (VE)": round(ve, 4),
+                    })
+
+                mejor_alt = (
+                    max(resumen, key=lambda r: r["Valor Esperado (VE)"])
+                    if objetivo_ad == "Maximizar"
+                    else min(resumen, key=lambda r: r["Valor Esperado (VE)"])
+                )
+
+                st.divider()
+                st.subheader("1. Evaluación paso a paso (valor esperado)")
+                for r in resumen:
+                    marca = " ⭐ **(ÓPTIMA)**" if r["idx"] == mejor_alt["idx"] else ""
+                    st.write(f"• **{r['Alternativa']}**: {r['Cálculo']} = **{r['Valor Esperado (VE)']:g}**{marca}")
+
+                st.dataframe(
+                    pd.DataFrame([{k: v for k, v in r.items() if k != "idx"} for r in resumen]),
+                    use_container_width=True,
+                )
+
+                st.subheader("2. Diagrama del árbol de decisiones")
+                fig, ax = plt.subplots(figsize=(9.5, max(4.8, 1.35 * len(alternativas_data))))
+                x_raiz = 0.05
+                x_alt = 0.42
+                x_fin = 0.82
+                y_raiz = 0.5
+
+                n_a = len(alternativas_data)
+                ys_alt = np.linspace(0.85, 0.15, n_a) if n_a > 1 else [0.5]
+
+                ax.scatter([x_raiz], [y_raiz], s=550, marker="s", color="#1d4ed8", edgecolors="#172554", lw=2, zorder=5)
+                ax.text(x_raiz, y_raiz, "D", color="white", fontweight="bold", ha="center", va="center", zorder=6)
+
+                for idx_a, alt in enumerate(alternativas_data):
+                    ya = ys_alt[idx_a]
+                    es_opt = idx_a == mejor_alt["idx"]
+                    col_r = "#dc2626" if es_opt else "#64748b"
+                    lw_r = 2.6 if es_opt else 1.5
+                    ve_a = resumen[idx_a]["Valor Esperado (VE)"]
+
+                    ax.plot([x_raiz, x_alt], [y_raiz, ya], color=col_r, lw=lw_r, zorder=2)
+                    ax.text(
+                        (x_raiz + x_alt) / 2,
+                        (y_raiz + ya) / 2 + 0.03,
+                        f"{alt['nombre']} (VE={ve_a:g})",
+                        fontsize=8.5,
+                        fontweight="bold" if es_opt else "normal",
+                        color="#991b1b" if es_opt else "#0f172a",
+                        ha="center",
+                        bbox=dict(boxstyle="round,pad=0.2", fc="white", ec=col_r, lw=1.0),
+                        zorder=5,
+                    )
+
+                    if alt["tipo"] == "directo":
+                        ax.scatter([x_alt],
