@@ -47,7 +47,7 @@ METODOS = {
 opciones = ["Inicio"] + [m for grupo in METODOS.values() for m in grupo]
 
 
-# FUNCIÓN AUXILIAR: CALCULAR POSICIONES ESTILO CADENA CPM (COMO LA IMAGEN DE REFERENCIA)
+# FUNCIÓN AUXILIAR: CALCULAR POSICIONES ESTILO CADENA CPM
 def calcular_posiciones_cpm_cadena(nombres, preds, criticas):
     n = len(nombres)
     if n == 0:
@@ -102,6 +102,42 @@ def calcular_posiciones_cpm_cadena(nombres, preds, criticas):
     return coords
 
 
+# FUNCIÓN AUXILIAR: POSICIONES LIMPIAS PARA REDES (KRUSKAL, DIJKSTRA, FLUJO MÁXIMO)
+def calcular_posiciones_red_limpias(n, dirigido=True):
+    if n <= 0:
+        return []
+    if n == 1:
+        return [(0.0, 0.0)]
+    if n == 2:
+        return [(-1.4, 0.0), (1.4, 0.0)]
+
+    coords = []
+    if n <= 8:
+        radio_x = 1.65
+        radio_y = 0.92
+        inicio = np.pi if dirigido else np.pi / 2
+        for i in range(n):
+            ang = inicio - (2 * np.pi * i / n)
+            x = float(radio_x * np.cos(ang))
+            y = float(radio_y * np.sin(ang))
+            coords.append((x, y))
+    else:
+        n_cols = int(np.ceil(np.sqrt(n)))
+        for idx in range(n):
+            col = idx % n_cols
+            pos_en_col = sum(1 for k in range(idx) if (k % n_cols) == col)
+            items_en_col = sum(1 for k in range(n) if (k % n_cols) == col)
+            x = -1.65 + (3.30 * col / max(n_cols - 1, 1))
+            if items_en_col == 1:
+                y = 0.0
+            else:
+                y = 0.90 - (1.80 * pos_en_col / (items_en_col - 1))
+            if items_en_col > 1:
+                y += 0.12 if col % 2 == 0 else -0.12
+            coords.append((float(x), float(y)))
+    return coords
+
+
 # FUNCIÓN AUXILIAR: DIBUJAR GRAFOS DE REDES
 def dibujar_grafo_red(
     nodos,
@@ -110,6 +146,8 @@ def dibujar_grafo_red(
     titulo="Red",
     resaltadas=None,
     color_resaltado="#15803d",
+    estilo_resaltado="-",
+    estilo_normal="--",
     nodos_resaltados=None,
     color_nodo_resaltado="#e74c3c",
     mostrar_etiquetas_aristas=True,
@@ -125,32 +163,11 @@ def dibujar_grafo_red(
 
     if posiciones_personalizadas is not None and len(posiciones_personalizadas) == n:
         coords = posiciones_personalizadas
-    elif n == 1:
-        coords = [(0.0, 0.0)]
-    elif n == 2:
-        coords = [(-1.1, 0.0), (1.1, 0.0)]
-    elif n == 3:
-        coords = [(-1.2, 0.35), (0.0, -0.35), (1.2, 0.35)]
     else:
-        n_cols = int(np.ceil(np.sqrt(n)))
-        coords = []
-        for idx in range(n):
-            col = idx % n_cols
-            pos_en_col = sum(1 for k in range(idx) if (k % n_cols) == col)
-            items_en_col = sum(1 for k in range(n) if (k % n_cols) == col)
-
-            x = -1.35 + (2.70 * col / max(n_cols - 1, 1))
-            if items_en_col == 1:
-                y = 0.0
-            else:
-                y = 1.05 - (2.10 * pos_en_col / (items_en_col - 1))
-
-            if items_en_col > 1:
-                y += 0.14 if col % 2 == 0 else -0.14
-            coords.append((x, y))
+        coords = calcular_posiciones_red_limpias(n, dirigido=dirigido)
 
     pos = {i: coords[i] for i in range(n)}
-    fig, ax = plt.subplots(figsize=(11.5, 5.2))
+    fig, ax = plt.subplots(figsize=(11.5, 5.8))
 
     tiene_resaltadas = len(resaltadas) > 0
 
@@ -162,7 +179,7 @@ def dibujar_grafo_red(
     )
 
     for idx_a, (u, v, lbl) in enumerate(ordenadas_dibujo):
-        if u not in pos or v not in pos:
+        if u not in pos or v not in pos or u == v:
             continue
         x1, y1 = pos[u]
         x2, y2 = pos[v]
@@ -171,13 +188,13 @@ def dibujar_grafo_red(
         if es_res:
             color_a = color_resaltado
             lw_a = 2.8
-            estilo_linea = "-"
+            estilo_linea = estilo_resaltado
             z_a = 3
             con_flecha = dirigido and flechas_en_resaltadas
         else:
             color_a = "#94a3b8" if tiene_resaltadas else "#64748b"
-            lw_a = 1.35
-            estilo_linea = "-"
+            lw_a = 1.4
+            estilo_linea = estilo_normal if tiene_resaltadas else "-"
             z_a = 2
             con_flecha = dirigido and flechas_en_normales
 
@@ -191,9 +208,9 @@ def dibujar_grafo_red(
                     color=color_a,
                     lw=lw_a,
                     linestyle=estilo_linea,
-                    shrinkA=23,
-                    shrinkB=23,
-                    mutation_scale=12,
+                    shrinkA=24,
+                    shrinkB=24,
+                    mutation_scale=13,
                 ),
                 zorder=z_a,
             )
@@ -204,7 +221,8 @@ def dibujar_grafo_red(
             dx, dy = x2 - x1, y2 - y1
             largo = np.hypot(dx, dy)
             nx_vec, ny_vec = (-dy / largo, dx / largo) if largo > 1e-6 else (0.0, 1.0)
-            offset = 0.13 if (idx_a % 2 == 0) else -0.13
+            signo = 1.0 if (idx_a % 2 == 0) else -1.0
+            offset = 0.09 * signo
             mx = (x1 + x2) / 2 + nx_vec * offset
             my = (y1 + y2) / 2 + ny_vec * offset
 
@@ -214,7 +232,7 @@ def dibujar_grafo_red(
                 str(lbl),
                 fontsize=8.5,
                 fontweight="bold" if es_res else "normal",
-                color=color_a if es_res else "#0f172a",
+                color=color_a if es_res else "#1e293b",
                 ha="center",
                 va="center",
                 bbox=dict(
@@ -238,7 +256,7 @@ def dibujar_grafo_red(
         for i in range(n)
     ]
 
-    ax.scatter(xs, ys, s=860, color=colores_nodos, edgecolors=bordes_nodos, linewidths=1.8, zorder=4)
+    ax.scatter(xs, ys, s=900, color=colores_nodos, edgecolors=bordes_nodos, linewidths=1.8, zorder=4)
 
     for i, etiqueta in enumerate(nodos):
         ax.text(
@@ -246,16 +264,16 @@ def dibujar_grafo_red(
             pos[i][1],
             str(etiqueta),
             color="white",
-            fontsize=8.8,
+            fontsize=9.0,
             fontweight="bold",
             ha="center",
             va="center",
             zorder=6,
         )
 
-    ax.set_title(titulo, fontsize=12.5, fontweight="bold", pad=14)
-    ax.set_xlim(-2.05, 2.05)
-    ax.set_ylim(-1.05, 1.05)
+    ax.set_title(titulo, fontsize=12.5, fontweight="bold", pad=16)
+    ax.set_xlim(-2.35, 2.35)
+    ax.set_ylim(-1.35, 1.35)
     ax.axis("off")
     plt.tight_layout()
     st.pyplot(fig)
@@ -739,6 +757,7 @@ elif seleccion == "6. Flujo máximo":
                 [(u, v, f"cap={cap:g}") for u, v, cap in aristas if u != v],
                 dirigido=True,
                 titulo=f"Red de flujo (Fuente: {fuente_nom} → Sumidero: {sumidero_nom})",
+                estilo_normal="-",
             )
 
             cap_res = cap_orig.copy()
@@ -807,14 +826,22 @@ elif seleccion == "6. Flujo máximo":
 
             st.subheader("3. Grafo final con flujo enviado")
             aristas_finales = []
+            aristas_activas = set()
             for u_o, v_o in np.argwhere(cap_orig > 0):
                 enviado = max(0.0, cap_orig[u_o, v_o] - cap_res[u_o, v_o])
                 aristas_finales.append((int(u_o), int(v_o), f"{enviado:g}/{cap_orig[u_o, v_o]:g}"))
+                if enviado > 1e-9:
+                    aristas_activas.add((int(u_o), int(v_o)))
+
             dibujar_grafo_red(
                 nombres_nodos,
                 aristas_finales,
                 dirigido=True,
                 titulo=f"Flujo final / Capacidad ({fuente_nom} → {sumidero_nom})",
+                resaltadas=aristas_activas,
+                color_resaltado="#15803d",
+                estilo_resaltado="-",
+                estilo_normal="--",
             )
 
             st.success(f"Flujo máximo total de {fuente_nom} a {sumidero_nom}: **{flujo_total:g}**")
@@ -917,7 +944,11 @@ elif seleccion == "7. Ruta más corta (Dijkstra)":
                 dirigido=dirigido,
                 titulo=f"Ruta más corta ({inicio_nom} → {fin_nom})",
                 resaltadas=aristas_res,
-                color_resaltado="#dc2626",
+                color_resaltado="#1d4ed8",
+                estilo_resaltado="-",
+                estilo_normal="--",
+                nodos_resaltados=set(camino_nodos),
+                color_nodo_resaltado="#1d4ed8",
             )
 
             st.subheader("2. Procedimiento paso a paso")
@@ -1005,6 +1036,8 @@ elif seleccion == "8. Árbol de expansión mínima (Kruskal)":
                 titulo="Kruskal — Aristas seleccionadas en verde",
                 resaltadas=res_set,
                 color_resaltado="#15803d",
+                estilo_resaltado="-",
+                estilo_normal="--",
             )
 
             st.subheader("2. Evaluación ordenada de aristas")
@@ -1390,3 +1423,4 @@ elif seleccion == "11. Árbol de decisiones":
                     f"Decisión óptima ({objetivo_ad}): **{mejor_alt['Alternativa']}** "
                     f"con **Valor Esperado = {mejor_alt['Valor Esperado (VE)']:g}**"
                 )
+                
