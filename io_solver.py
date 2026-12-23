@@ -58,19 +58,16 @@ def calcular_posiciones_cpm_cadena(nombres, preds, criticas):
     crit_set = set(criticas)
     idx_map = {a: i for i, a in enumerate(nombres)}
 
-    # Ordenar críticos respetando precedencias si existen
     crit_orden = [a for a in nombres if a in crit_set]
     no_crit_orden = [a for a in nombres if a not in crit_set]
 
     coords = [(0.0, 0.0)] * n
 
-    # Espaciado horizontal generoso para que no se encimen nodos ni flechas
     x_min, x_max = -1.75, 1.75
     num_crit = len(crit_orden)
 
     if num_crit > 0:
         xs_crit = np.linspace(x_min, x_max, num_crit) if num_crit > 1 else [0.0]
-        # Ondulación suave tipo cadena (baja un poco en el inicio/medio y sube a la línea horizontal)
         for pos_i, act in enumerate(crit_orden):
             idx = idx_map[act]
             if num_crit <= 4:
@@ -86,12 +83,10 @@ def calcular_posiciones_cpm_cadena(nombres, preds, criticas):
                     y_val = 0.0
             coords[idx] = (float(xs_crit[pos_i]), float(y_val))
 
-    # Colocar actividades no críticas arriba de la cadena principal
     if no_crit_orden:
         num_nc = len(no_crit_orden)
         for k, act in enumerate(no_crit_orden):
             idx = idx_map[act]
-            # Intentar ubicar cerca de su predecesora en X
             x_base = None
             for p in preds.get(act, []):
                 if p in idx_map:
@@ -1072,7 +1067,10 @@ elif seleccion == "9. Ruta crítica (CPM)":
                     tabla_cpm = []
                     criticas = []
                     for a in nombres:
-                        es_crit = np.isclose(es[a], ls[a]) and np.isclose(ef[a], lf[a])
+                        holgura = ls[a] - es[a]
+                        if abs(holgura) < 1e-7:
+                            holgura = 0.0
+                        es_crit = np.isclose(holgura, 0.0)
                         if es_crit:
                             criticas.append(a)
                         tabla_cpm.append({
@@ -1082,10 +1080,11 @@ elif seleccion == "9. Ruta crítica (CPM)":
                             "EF": ef[a],
                             "LS": ls[a],
                             "LF": lf[a],
+                            "Holgura": holgura,
                             "Crítica": "Sí" if es_crit else "No",
                         })
 
-                    st.subheader("1. Tabla de tiempos (CPM)")
+                    st.subheader("1. Tabla de tiempos y holguras (CPM)")
                     st.dataframe(pd.DataFrame(tabla_cpm), use_container_width=True)
 
                     st.subheader("2. Diagrama de Red CPM (Rojo = Ruta crítica)")
@@ -1124,7 +1123,7 @@ elif seleccion == "9. Ruta crítica (CPM)":
 
                     st.info(f"Duración total del proyecto: **{proyecto_fin:g}**")
                     if criticas:
-                        st.success(f"Actividades críticas: **{', '.join(criticas)}** ({' → '.join(criticas)})")
+                        st.success(f"Actividades críticas (holgura = 0): **{', '.join(criticas)}** ({' → '.join(criticas)})")
 
 # 10. ESTRATEGIAS PURAS Y MIXTAS
 elif seleccion == "10. Estrategias puras y mixtas":
