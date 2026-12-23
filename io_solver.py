@@ -1238,4 +1238,28 @@ elif seleccion == "11. Árbol de decisiones":
                         ys_e = np.linspace(ya + span, ya - span, m_e) if m_e > 1 else [ya]
 
                         for j, esc in enumerate(esc_list):
-                            ye = ys
+                            ye = ys_e[j]
+                            ax.plot([x_alt, x_fin], [ya, ye], color=col_r, lw=lw_r * 0.85, zorder=2)
+                            lbl_e = f"{esc['nombre']} (p={float(esc['prob']):g}) → {float(esc['pago']):g}"
+                            ax.text(
+                                (x_alt + x_fin) / 2,
+                                (ya + ye) / 2 + 0.02,
+                                lbl_e,
+                                fontsize=8,
+                                ha="center",
+                                bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="#cbd5e1", lw=0.8),
+                                zorder=4,
+                            )
+
+                ax.set_xlim(-0.02, 1.05)
+                ax.set_ylim(0.0, 1.0)
+                ax.axis("off")
+                ax.set_title(f"Árbol de decisiones ({objetivo_ad})", fontsize=11.5, fontweight="bold")
+                plt.tight_layout()
+                st.pyplot(fig)
+                plt.close(fig)
+
+                st.success(
+                    f"Decisión óptima ({objetivo_ad}): **{mejor_alt['Alternativa']}** "
+                    f"con **Valor Esperado = {mejor_alt['Valor Esperado (VE)']:g}**"
+                )
