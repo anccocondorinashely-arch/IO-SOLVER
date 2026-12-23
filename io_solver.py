@@ -1176,7 +1176,7 @@ elif seleccion == "11. Árbol de decisiones":
                 st.divider()
                 st.subheader("1. Evaluación paso a paso (valor esperado)")
                 for r in resumen:
-                    marca = " ⭐ **(ÓPTIMA)**" if r["idx"] == mejor_alt["idx"] else ""
+                    marca = "  **(ÓPTIMA)**" if r["idx"] == mejor_alt["idx"] else ""
                     st.write(f"• **{r['Alternativa']}**: {r['Cálculo']} = **{r['Valor Esperado (VE)']:g}**{marca}")
 
                 st.dataframe(
@@ -1194,7 +1194,7 @@ elif seleccion == "11. Árbol de decisiones":
                 n_a = len(alternativas_data)
                 ys_alt = np.linspace(0.85, 0.15, n_a) if n_a > 1 else [0.5]
 
-                ax.scatter([x_raiz], [y_raiz], s=550, marker="s", color="#1d4ed8", edgecolors="#172554", lw=2, zorder=5)
+                ax.scatter([x_alt], [ya], s=320, color="#0284c7", edgecolors="#0f172a", lw=1.5, zorder=4)
                 ax.text(x_raiz, y_raiz, "D", color="white", fontweight="bold", ha="center", va="center", zorder=6)
 
                 for idx_a, alt in enumerate(alternativas_data):
